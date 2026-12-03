@@ -13,6 +13,10 @@ func main() {
 		cmd = args[0]
 	}
 	switch cmd {
+	case "list":
+		err = runList(args[1:])
+	case "info":
+		err = runInfo(args[1:])
 	case "probe":
 		err = runProbe(args[1:])
 	default:
