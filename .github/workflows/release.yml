@@ -53,7 +53,7 @@ jobs:
               ;;
             windows-*)
               cp /ucrt64/lib/libusb-1.0.a static/
-              printf 'Name: libusb-1.0\nDescription: static\nVersion: 1\nLibs: -L%s -lusb-1.0\nCflags: -I/ucrt64/include/libusb-1.0\n' "$(cygpath -m "$PWD/static")" > static/libusb-1.0.pc
+              printf 'Name: libusb-1.0\nDescription: static\nVersion: 1\nLibs: -L%s -lusb-1.0\nCflags: -I%s\n' "$(cygpath -m "$PWD/static")" "$(cygpath -m /ucrt64/include/libusb-1.0)" > static/libusb-1.0.pc
               ;;
           esac
       - name: build
