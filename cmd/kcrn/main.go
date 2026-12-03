@@ -7,6 +7,8 @@ import (
 	"github.com/hanzpo/kcrn/internal/tui"
 )
 
+var version = "dev"
+
 func main() {
 	args := os.Args[1:]
 	var err error
@@ -25,6 +27,8 @@ func main() {
 		err = runProbe(args[1:])
 	case "", "--demo", "demo", "--offline", "--def":
 		err = runTUI(args)
+	case "version", "--version":
+		fmt.Println("kcrn", version)
 	case "help", "-h", "--help":
 		usage()
 	default:
@@ -76,5 +80,6 @@ Usage:
     --manual           enter the bootloader by hand
     --yes              do not ask first
   kcrn probe           print raw replies from each device
+  kcrn version         print the version
 `)
 }

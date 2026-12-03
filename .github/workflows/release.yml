@@ -1,0 +1,88 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, name: darwin-arm64 }
+          - { os: macos-15-intel, name: darwin-amd64 }
+          - { os: ubuntu-latest, name: linux-amd64 }
+          - { os: ubuntu-24.04-arm, name: linux-arm64 }
+          - { os: windows-latest, name: windows-amd64 }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: ${{ startsWith(matrix.os, 'windows') && 'msys2 {0}' || 'bash' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        if: startsWith(matrix.os, 'windows')
+        with:
+          msystem: MINGW64
+          path-type: inherit
+          install: mingw-w64-x86_64-gcc mingw-w64-x86_64-libusb mingw-w64-x86_64-pkgconf zip
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: libusb
+        run: |
+          mkdir -p static
+          case "${{ matrix.name }}" in
+            darwin-*)
+              brew install libusb pkgconf
+              p=$(brew --prefix libusb)
+              cp "$p/lib/libusb-1.0.a" static/
+              printf 'Name: libusb-1.0\nDescription: static\nVersion: 1\nLibs: -L%s -lusb-1.0 -lobjc -Wl,-framework,IOKit -Wl,-framework,CoreFoundation -Wl,-framework,Security\nCflags: -I%s/include/libusb-1.0\n' "$PWD/static" "$p" > static/libusb-1.0.pc
+              ;;
+            linux-*)
+              sudo apt-get update
+              sudo apt-get install -y libusb-1.0-0-dev libudev-dev pkg-config
+              cp "$(pkg-config --variable=libdir libusb-1.0)/libusb-1.0.a" static/
+              printf 'Name: libusb-1.0\nDescription: static\nVersion: 1\nLibs: -L%s -l:libusb-1.0.a -ludev -lpthread\nCflags: %s\n' "$PWD/static" "$(pkg-config --cflags libusb-1.0)" > static/libusb-1.0.pc
+              ;;
+            windows-*)
+              cp /mingw64/lib/libusb-1.0.a static/
+              printf 'Name: libusb-1.0\nDescription: static\nVersion: 1\nLibs: -L%s -l:libusb-1.0.a\nCflags: -I/mingw64/include/libusb-1.0\n' "$(cygpath -m "$PWD/static")" > static/libusb-1.0.pc
+              ;;
+          esac
+      - name: build
+        env:
+          CGO_ENABLED: "1"
+        run: |
+          export PKG_CONFIG_PATH="$PWD/static"
+          v="${GITHUB_REF_NAME#v}"
+          out=kcrn
+          [ "${{ matrix.name }}" = windows-amd64 ] && out=kcrn.exe
+          go build -trimpath -ldflags "-s -w -X main.version=$v" -o "dist/$out" ./cmd/kcrn
+          go test ./...
+          cd dist
+          if [ "$out" = kcrn.exe ]; then zip "kcrn-${{ matrix.name }}.zip" "$out"; else tar czf "kcrn-${{ matrix.name }}.tar.gz" "$out"; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kcrn-${{ matrix.name }}
+          path: dist/kcrn-*
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - run: cd dist && sha256sum kcrn-* > checksums.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
