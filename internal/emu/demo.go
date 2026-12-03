@@ -10,5 +10,6 @@ func NewDemo() *Keyboard {
 	k.PID = 0x0999
 	k.JSONVersion = 0
 	k.EnableHE(5)
+	k.EnablePointer()
 	return k
 }

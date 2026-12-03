@@ -267,3 +267,55 @@ func TestFirmwarePage(t *testing.T) {
 		t.Fatal("confirm not cancelled")
 	}
 }
+
+func TestPointerPage(t *testing.T) {
+	a := demoApp(t, 120, 50)
+	var pp *pointerPage
+	for i, p := range a.pages {
+		if x, ok := p.(*pointerPage); ok {
+			a.cur, pp = i, x
+		}
+	}
+	if pp == nil {
+		t.Fatal("no pointer page")
+	}
+	c := &a.kb.Customize
+	if c.DPICount != 3 || c.DPIs[1] != 800 || len(c.Combos) != 8 {
+		t.Fatalf("%+v", c)
+	}
+	a.render()
+	s := dump(t, a, "pointer")
+	if !strings.Contains(s, "Switch layer on move") || !strings.Contains(s, "Swipe up") {
+		t.Fatal(s)
+	}
+	for pp.main.current().label != "Level 1" {
+		press(a, "down")
+	}
+	press(a, "right")
+	if c.DPIs[0] != 500 {
+		t.Fatalf("dpi %d", c.DPIs[0])
+	}
+	if v, _ := a.kb.KB.DPIValue(0); v != 500 {
+		t.Fatalf("device dpi %d", v)
+	}
+	press(a, "]", "enter", "enter")
+	press(a, "k", "c", "_", "a", "enter")
+	for pp.th.current().label != "Save to selected key" {
+		press(a, "down")
+	}
+	press(a, "enter")
+	key := pp.pane.current()
+	th, ok, err := a.kb.KB.TapHold(0, key.Row, key.Col)
+	if err != nil || !ok || th.Tap != 4 || th.Term != 200 {
+		t.Fatalf("tap-hold %+v %v %v", th, ok, err)
+	}
+	dump(t, a, "pointer-taphold")
+	press(a, "esc", "]", "enter")
+	press(a, "space", "right", "space", "enter")
+	if !c.ComboSet[0] || c.Combos[0].Keys[1] < 0 {
+		t.Fatalf("combo %+v", c.Combos[0])
+	}
+	if s := dump(t, a, "pointer-combos"); !strings.Contains(s, " + ") {
+		t.Fatal(s)
+	}
+}

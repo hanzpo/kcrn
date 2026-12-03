@@ -49,6 +49,7 @@ type Keyboard struct {
 	MixedEffects   [][][8]byte
 	HE             *HEState
 	Unsupported    map[byte]bool
+	Nape           *NapeState
 	Silent         bool
 
 	out    chan []byte
@@ -351,8 +352,16 @@ func (k *Keyboard) misc(r []byte) []byte {
 		copy(r[5:], k.MacroRepeat)
 	case 0x1C:
 		k.MacroRepeat[r[3]] = r[4]
+	case 0x20:
+		if k.Nape == nil {
+			r[0] = 0xFF
+			copy(r[2:], a)
+			break
+		}
+		k.nape(r, a)
 	default:
-		r[0], r[1] = 0xFF, 0
+		r[0] = 0xFF
+		copy(r[2:], a)
 	}
 	return r
 }

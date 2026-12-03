@@ -432,6 +432,9 @@ func (a *App) buildPages() {
 		if k.SnapCount > 0 || k.Features.Latch || len(k.MacroRepeats) > 0 {
 			a.pages = append(a.pages, newKeySettingsPage(a))
 		}
+		if k.Pointer {
+			a.pages = append(a.pages, newPointerPage(a))
+		}
 		a.pages = append(a.pages, newSettingsPage(a))
 		a.pages = append(a.pages, newTestsPage(a))
 	}

@@ -84,15 +84,16 @@ type Keyboard struct {
 }
 
 type Customize struct {
-	DPIIndex   int
-	DPICount   int
-	DPIs       []int
-	Angle      int
-	AutoMouse  kb.AutoMouse
-	Touch      kb.Touch
-	Gesture    kb.Gesture
-	TapHoldOK  bool
-	ComboCount int
+	DPIIndex  int
+	DPICount  int
+	DPIs      []int
+	Angle     int
+	AutoMouse kb.AutoMouse
+	Touch     kb.Touch
+	Gesture   kb.Gesture
+	Force     kb.ForceGesture
+	Combos    []kb.Combo
+	ComboSet  []bool
 }
 
 type Options struct {
@@ -191,6 +192,10 @@ func OpenKeyboard(info hidio.Info, conn *hidio.Conn, opts Options) (*Keyboard, e
 		if err := k.LoadHE(); err != nil {
 			k.Warnings = append(k.Warnings, "Hall effect: "+err.Error())
 		}
+	}
+	if k.HasMisc && k.hasPointer() {
+		opts.progress("Reading pointer settings")
+		k.LoadPointer()
 	}
 	return k, nil
 }
@@ -440,6 +445,14 @@ func (k *Keyboard) LoadProfile(p int) error {
 	return nil
 }
 
+func (k *Keyboard) hasPointer() bool {
+	if k.Product == nil {
+		return true
+	}
+	m := k.Product.Dict["o_menu"]
+	return strings.Contains(m, "POINTER_DPI") || strings.Contains(m, "ANGLE")
+}
+
 func (k *Keyboard) LoadPointer() error {
 	c := &k.Customize
 	var err error
@@ -455,7 +468,19 @@ func (k *Keyboard) LoadPointer() error {
 	c.AutoMouse, _ = k.KB.AutoMouse()
 	c.Touch, _ = k.KB.Touch()
 	c.Gesture, _ = k.KB.Gesture()
-	k.Pointer = true
+	c.Force, _ = k.KB.ForceGesture()
+	c.Combos, c.ComboSet = nil, nil
+	for i := 0; i < 16; i++ {
+		cb, ok, err := k.KB.Combo(i)
+		if err != nil {
+			break
+		}
+		if !ok {
+			cb = kb.Combo{Index: i, Timeout: 50, LayerMask: 0xFF, Keys: [4]int{-1, -1, -1, -1}}
+		}
+		c.Combos, c.ComboSet = append(c.Combos, cb), append(c.ComboSet, ok)
+	}
+	k.Pointer = c.DPICount > 0
 	return nil
 }
 
