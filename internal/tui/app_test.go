@@ -499,3 +499,42 @@ func TestDockPages(t *testing.T) {
 	}
 	dump(t, a, "dock-light")
 }
+
+func TestTypingTest(t *testing.T) {
+	a := demoApp(t, 120, 40)
+	for i, p := range a.pages {
+		if p.name() == "Tests" {
+			a.cur = i
+		}
+	}
+	p := a.pages[a.cur].(*testsPage)
+	for p.cur() != "Typing" {
+		press(a, "]")
+	}
+	if !p.typing.running || len(p.typing.target) == 0 {
+		t.Fatal("typing test did not start")
+	}
+	target := p.typing.target
+	for i, r := range target {
+		if i == 3 {
+			a.Update(tea.KeyPressMsg{Code: 'q', Text: "q"})
+			press(a, "backspace")
+		}
+		if r == ' ' {
+			press(a, "space")
+		} else {
+			a.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
+		}
+	}
+	if p.typing.running {
+		t.Fatal("test still running")
+	}
+	_, acc := p.typing.stats()
+	if acc >= 100 || acc < 90 {
+		t.Fatalf("accuracy %.1f", acc)
+	}
+	s := dump(t, a, "typing")
+	if !strings.Contains(s, "wpm") {
+		t.Fatal(s)
+	}
+}

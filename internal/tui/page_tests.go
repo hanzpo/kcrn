@@ -20,24 +20,31 @@ type testsPage struct {
 	seen    map[[2]int]bool
 	travel  map[[2]int]int
 	events  []string
+	typing  typingTest
 }
 
 type pollMsg struct{ gen int }
 
 func newTestsPage(a *App) page {
-	p := &testsPage{tabs: []string{"Matrix", "Key events"}, seen: map[[2]int]bool{}, travel: map[[2]int]int{}}
+	p := &testsPage{tabs: []string{"Matrix", "Key events", "Typing"}, seen: map[[2]int]bool{}, travel: map[[2]int]int{}}
 	if a.kb.HE != nil {
-		p.tabs = []string{"Matrix", "Switch travel", "Key events"}
+		p.tabs = []string{"Matrix", "Switch travel", "Key events", "Typing"}
 	}
 	return p
 }
 
-func (p *testsPage) name() string    { return "Tests" }
-func (p *testsPage) cur() string     { return p.tabs[p.tab] }
-func (p *testsPage) capturing() bool { return p.running && p.cur() == "Key events" }
+func (p *testsPage) name() string { return "Tests" }
+func (p *testsPage) cur() string  { return p.tabs[p.tab] }
+func (p *testsPage) capturing() bool {
+	return p.running && p.cur() == "Key events" || p.cur() == "Typing" && p.typing.running
+}
 
 func (p *testsPage) help() string {
 	switch {
+	case p.cur() == "Typing" && p.typing.running:
+		return "type the words   esc stop"
+	case p.cur() == "Typing":
+		return "enter new test   [ ] tab"
 	case p.cur() == "Key events" && p.running:
 		return "press keys to see what the computer gets   esc stop"
 	case p.running:
@@ -92,6 +99,19 @@ func (p *testsPage) update(a *App, msg tea.Msg) tea.Cmd {
 		return p.poll()
 	case tea.KeyPressMsg:
 		s := m.String()
+		if p.cur() == "Typing" {
+			switch {
+			case p.typing.running && s == "esc":
+				p.typing.running = false
+				return nil
+			case p.typing.running:
+				p.typing.key(s, m.Text)
+				return nil
+			case s == "enter":
+				p.typing.reset(30)
+				return nil
+			}
+		}
 		if p.running && p.cur() == "Key events" {
 			if s == "esc" {
 				p.running = false
@@ -112,6 +132,9 @@ func (p *testsPage) update(a *App, msg tea.Msg) tea.Cmd {
 			p.tab = (p.tab + d) % len(p.tabs)
 			p.running = false
 			p.gen++
+			if p.cur() == "Typing" && len(p.typing.target) == 0 {
+				p.typing.reset(30)
+			}
 		case "enter":
 			p.running = !p.running
 			p.gen++
@@ -150,6 +173,10 @@ func (p *testsPage) view(a *App, w, h int) string {
 		state = t.okStyle().Render("   running")
 	}
 	out := []string{strings.Join(tabs, " ") + state, ""}
+	if p.cur() == "Typing" {
+		out[0] = strings.Join(tabs, " ")
+		return strings.Join(append(out, p.typing.view(t, w)), "\n")
+	}
 	if p.cur() == "Key events" {
 		if len(p.events) == 0 {
 			out = append(out, t.dim().Render("Press enter, then type. Each key the computer gets shows here."))
