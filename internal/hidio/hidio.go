@@ -79,6 +79,8 @@ func Enumerate() ([]Info, error) {
 type Transport interface {
 	Write(report []byte) error
 	Read(buf []byte, timeout time.Duration) (int, error)
+	SendFeature(report []byte) error
+	GetFeature(buf []byte) (int, error)
 	Close() error
 }
 
@@ -96,6 +98,13 @@ func (t hidTransport) Read(buf []byte, timeout time.Duration) (int, error) {
 	}
 	return n, err
 }
+
+func (t hidTransport) SendFeature(report []byte) error {
+	_, err := t.d.SendFeatureReport(report)
+	return err
+}
+
+func (t hidTransport) GetFeature(buf []byte) (int, error) { return t.d.GetFeatureReport(buf) }
 
 func (t hidTransport) Close() error { return t.d.Close() }
 
@@ -145,6 +154,11 @@ func NewConn(t Transport, size int) *Conn {
 }
 
 func (c *Conn) Size() int { return c.size }
+
+func (c *Conn) Transport() Transport { return c.t }
+
+func (c *Conn) Lock()   { c.mu.Lock() }
+func (c *Conn) Unlock() { c.mu.Unlock() }
 
 func (c *Conn) SetReportID(id byte) { c.reportID = id }
 
