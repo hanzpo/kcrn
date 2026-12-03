@@ -193,7 +193,12 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if a.kb != nil && len(a.kb.Warnings) > 0 {
 			a.setStatus(strings.Join(a.kb.Warnings, "; "), nil)
 		}
-		return a, nil
+		if len(a.pages) == 0 {
+			a.screen = scrPick
+			a.setStatus("", fmt.Errorf("nothing to configure on this device"))
+			return a, nil
+		}
+		return a, a.enterPage()
 	case statusMsg:
 		a.setStatus(msg.text, msg.err)
 		return a, nil

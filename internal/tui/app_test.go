@@ -172,3 +172,29 @@ func TestHEPage(t *testing.T) {
 	press(a, "esc", "]")
 	dump(t, a, "he-socd")
 }
+
+func TestTestsAndKeySettings(t *testing.T) {
+	a := demoApp(t, 140, 50)
+	for a.pages[a.cur].name() != "Tests" {
+		press(a, "tab")
+	}
+	press(a, "enter")
+	tp := a.pages[a.cur].(*testsPage)
+	if !tp.running {
+		t.Fatal("not running")
+	}
+	a.Update(pollMsg{tp.gen})
+	dump(t, a, "tests")
+	press(a, "enter", "]", "]", "enter", "x", "y", "esc")
+	if strings.Join(tp.events, ",") != "x,y" {
+		t.Fatalf("events %v", tp.events)
+	}
+	for a.pages[a.cur].name() != "Key settings" {
+		press(a, "tab")
+	}
+	press(a, "right", "enter", "right", "down", "down", "enter")
+	dump(t, a, "keysettings")
+	if len(a.kb.Latches) != 1 || a.kb.Latches[0].Type != 2 || a.kb.Latches[0].Col != 1 {
+		t.Fatalf("latches %+v %s", a.kb.Latches, a.status)
+	}
+}
