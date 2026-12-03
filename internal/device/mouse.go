@@ -56,6 +56,11 @@ type Mouse struct {
 	DynDPI   *mouse.DynamicDPI
 	Travel   []int
 	RT       []int
+	Dock     bool
+	DockBtns []MouseButton
+	DockKeys map[int]mouse.KeyAction
+	DockLED  mouse.Light
+	Charge   *int
 }
 
 func OpenMouse(t hidio.Transport, proto mouse.Protocol, workMode int, vpid uint32, defs *definition.Client) (*Mouse, error) {
@@ -135,6 +140,9 @@ func OpenMouse(t hidio.Transport, proto mouse.Protocol, workMode int, vpid uint3
 		}
 	}
 	d.Travel, d.RT = levels(10, 65, 12), levels(0, 55, 12)
+	if info.BridgeSupport&16 != 0 && info.Version >= 6 {
+		d.loadDock()
+	}
 	if info.Features.PairKey || def.Sys.PairKeyModify {
 		if pk, err := m.PairKey(); err == nil {
 			d.PairKey = &pk
@@ -220,4 +228,28 @@ func levels(lo, hi, n int) []int {
 		out = append(out, lo+step*i)
 	}
 	return append(out, hi)
+}
+
+func (d *Mouse) loadDock() {
+	keys, err := d.M.BridgeKeys()
+	if err != nil {
+		return
+	}
+	d.Dock, d.DockKeys = true, map[int]mouse.KeyAction{}
+	for _, k := range keys {
+		d.DockBtns = append(d.DockBtns, MouseButton{Index: k.Index, ID: fmt.Sprintf("Key %d", k.Index+1)})
+		d.DockKeys[k.Index] = k.Action
+	}
+	d.DockLED, _ = d.M.BridgeLight(0)
+	if v, err := d.M.ChargeIndicator(0); err == nil {
+		d.Charge = &v
+	}
+}
+
+func (d *Mouse) SetDockKey(index int, a mouse.KeyAction) error {
+	if err := d.M.SetBridgeKey(index, a); err != nil {
+		return err
+	}
+	d.DockKeys[index] = a
+	return nil
 }

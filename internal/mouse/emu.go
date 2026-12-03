@@ -120,7 +120,15 @@ type State8K struct {
 	Dynamic                        map[int][]byte
 	Bonds                          []byte
 	KCLite                         bool
+	Dock                           map[int]key8K
+	DockLight                      [6]byte
+	Charge                         byte
 	pending                        []byte
+}
+
+func (s *State8K) EnableDock() {
+	s.Dock = map[int]key8K{0: {1, []byte{0, 0, 1}}, 1: {1, []byte{0, 0, 2}}, 2: {1, []byte{0, 0, 4}}}
+	s.DockLight = [6]byte{1, 100, 3, 0, 255, 0}
 }
 
 func NewState8K() *State8K {
@@ -192,9 +200,38 @@ func (s *State8K) Handle(id byte, p []byte) [][]byte {
 	case 0x08:
 		copy(s.Config[57:60], p[1:4])
 		return ack(0x08)
+	case 0x32:
+		if s.Dock == nil {
+			return nil
+		}
+		out := []byte{0x32, 0}
+		for i := 0; i < 32; i++ {
+			if k, ok := s.Dock[i]; ok {
+				out = append(out, byte(i), k.fun)
+				out[1]++
+			}
+		}
+		return reply8K(long, out)
+	case 0x31:
+		k := s.Dock[int(p[1])]
+		return reply8K(long, append([]byte{0x31, p[1], 0, k.fun}, k.data...))
+	case 0x30:
+		s.Dock[int(p[1])] = key8K{p[3], append([]byte{}, p[4:12]...)}
+		return ack(0x30)
+	case 0x20:
+		return reply8K(short, append([]byte{0x20, p[1], 0, 0}, s.DockLight[:]...))
+	case 0x2A:
+		return reply8K(short, []byte{0x2A, p[1], 0, 0, s.Charge})
+	case 0x2B:
+		s.Charge = p[4]
+		return ack(0x2B)
 	case 0x23:
 		return reply8K(short, append([]byte{0x21}, s.Light[:]...))
 	case 0x24:
+		if s.Dock != nil {
+			copy(s.DockLight[:], p[2:8])
+			return nil
+		}
 		copy(s.Light[:], p[1:7])
 		return nil
 	case 0x26:
@@ -659,4 +696,9 @@ func (s *StateReceiver) Handle(id byte, p []byte) [][]byte {
 		return [][]byte{pad([]byte{0xBC, 1, 0, 1}, 32)}
 	}
 	return nil
+}
+
+func (s *State8K) DockKey(i int) (byte, []byte) {
+	k := s.Dock[i]
+	return k.fun, k.data
 }

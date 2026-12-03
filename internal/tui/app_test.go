@@ -464,3 +464,38 @@ func TestMouseExtras(t *testing.T) {
 		t.Fatalf("device trigger %+v", got)
 	}
 }
+
+func TestDockPages(t *testing.T) {
+	e, st := mouse.NewEmu8K()
+	st.Base = append([]byte{}, mouse.DemoM6Base...)
+	st.Base[1], st.Base[10] = 6, 16
+	st.EnableDock()
+	m, err := device.OpenMouse(e, mouse.Proto8K, 1, 0x3434d049, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { m.Close() })
+	if !m.Dock || len(m.DockBtns) != 3 || m.DockLED.Brightness != 100 {
+		t.Fatalf("dock %v %d %+v", m.Dock, len(m.DockBtns), m.DockLED)
+	}
+	a := New(Options{})
+	a.Update(tea.WindowSizeMsg{Width: 120, Height: 50})
+	a.Update(connectedMsg{mouse: m})
+	for i, p := range a.pages {
+		if p.name() == "Dock keys" {
+			a.cur = i
+		}
+	}
+	press(a, "enter", "enter", "down", "enter")
+	s := dump(t, a, "dock-keys")
+	fun, data := st.DockKey(0)
+	if !strings.Contains(s, "Key 1") || fun != 1 || data[2] == 1 {
+		t.Fatalf("dock key %d %v\n%s", fun, data, s)
+	}
+	press(a, "tab", "down")
+	press(a, "right")
+	if st.DockLight[1] == 100 {
+		t.Fatal("dock light unchanged")
+	}
+	dump(t, a, "dock-light")
+}

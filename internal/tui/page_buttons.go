@@ -27,9 +27,9 @@ type actionChoice struct {
 }
 
 type buttonsPage struct {
-	cursor  int
-	mode    btnMode
-	cats    []string
+	cursor int
+	mode   btnMode
+
 	cat     int
 	opts    []actionChoice
 	opt     int
@@ -38,13 +38,50 @@ type buttonsPage struct {
 	macro   mouse.Macro
 	keys    *keycode.Table
 	focusMF bool
+	dock    bool
 }
 
 func newButtonsPage(a *App) page {
 	return &buttonsPage{keys: keycode.ForProtocol(12)}
 }
 
-func (p *buttonsPage) name() string    { return "Buttons" }
+func newDockKeysPage(a *App) page {
+	return &buttonsPage{keys: keycode.ForProtocol(12), dock: true}
+}
+
+func (p *buttonsPage) cats() []string {
+	if !p.dock {
+		return mouseCats
+	}
+	var out []string
+	for _, c := range mouseCats {
+		if c != "Macro" && c != "Fire" {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func (p *buttonsPage) btns(a *App) []device.MouseButton {
+	if p.dock {
+		return a.mouse.DockBtns
+	}
+	return a.mouse.Buttons
+}
+
+func (p *buttonsPage) actions(a *App) map[int]mouse.KeyAction {
+	if p.dock {
+		return a.mouse.DockKeys
+	}
+	return a.mouse.Keys
+}
+
+func (p *buttonsPage) name() string {
+	if p.dock {
+		return "Dock keys"
+	}
+	return "Buttons"
+}
 func (p *buttonsPage) capturing() bool { return p.mode != bmList }
 
 func (p *buttonsPage) help() string {
@@ -103,8 +140,12 @@ func (p *buttonsPage) options(a *App, cat string) []actionChoice {
 }
 
 func (p *buttonsPage) assign(a *App, act mouse.KeyAction) {
-	b := a.mouse.Buttons[p.cursor]
-	a.setStatus(buttonName(b.ID)+" saved", a.mouse.SetKey(b.Index, act))
+	b := p.btns(a)[p.cursor]
+	set := a.mouse.SetKey
+	if p.dock {
+		set = a.mouse.SetDockKey
+	}
+	a.setStatus(buttonName(b.ID)+" saved", set(b.Index, act))
 	p.mode = bmList
 }
 
@@ -239,7 +280,7 @@ func (p *buttonsPage) parseMacro(s string) ([]mouse.MacroAction, error) {
 }
 
 func (p *buttonsPage) openMacro(a *App) {
-	b := a.mouse.Buttons[p.cursor]
+	b := p.btns(a)[p.cursor]
 	mc, err := a.mouse.LoadMacro(b.Index)
 	if err != nil {
 		mc = mouse.Macro{Index: b.Index, LoopMode: mouse.LoopCount, LoopNum: 1}
@@ -278,7 +319,7 @@ func (p *buttonsPage) update(a *App, msg tea.Msg) tea.Cmd {
 	d := a.mouse
 	km, ok := msg.(tea.KeyPressMsg)
 	if c, isClick := msg.(clickMsg); isClick && p.mode == bmList {
-		if i := c.y; i >= 0 && i < len(d.Buttons) {
+		if i := c.y; i >= 0 && i < len(p.btns(a)) {
 			p.cursor = i
 		}
 		return nil
@@ -293,7 +334,7 @@ func (p *buttonsPage) update(a *App, msg tea.Msg) tea.Cmd {
 		case "up", "k":
 			p.cursor = max(p.cursor-1, 0)
 		case "down", "j":
-			p.cursor = min(p.cursor+1, len(d.Buttons)-1)
+			p.cursor = min(p.cursor+1, len(p.btns(a))-1)
 		case "enter":
 			p.mode, p.cat = bmCategory, 0
 		}
@@ -304,9 +345,9 @@ func (p *buttonsPage) update(a *App, msg tea.Msg) tea.Cmd {
 		case "up", "k":
 			p.cat = max(p.cat-1, 0)
 		case "down", "j":
-			p.cat = min(p.cat+1, len(mouseCats)-1)
+			p.cat = min(p.cat+1, len(p.cats())-1)
 		case "enter":
-			switch mouseCats[p.cat] {
+			switch p.cats()[p.cat] {
 			case "Keyboard key":
 				p.mode, p.input = bmKey, newInput("")
 			case "Macro":
@@ -314,10 +355,10 @@ func (p *buttonsPage) update(a *App, msg tea.Msg) tea.Cmd {
 			case "Disable":
 				p.assign(a, mouse.DisableKey(d.Info.Protocol))
 			default:
-				p.opts, p.opt, p.mode = p.options(a, mouseCats[p.cat]), 0, bmOption
+				p.opts, p.opt, p.mode = p.options(a, p.cats()[p.cat]), 0, bmOption
 				if len(p.opts) == 0 {
 					p.mode = bmCategory
-					a.setStatus("", fmt.Errorf("this mouse has no %s functions", strings.ToLower(mouseCats[p.cat])))
+					a.setStatus("", fmt.Errorf("this mouse has no %s functions", strings.ToLower(p.cats()[p.cat])))
 				}
 			}
 		}
@@ -413,8 +454,8 @@ func (p *buttonsPage) view(a *App, w, h int) string {
 	t := a.t
 	d := a.mouse
 	var out []string
-	for i, b := range d.Buttons {
-		line := padRight(buttonName(b.ID), 22) + actionLabel(d, p.keys, d.Keys[b.Index])
+	for i, b := range p.btns(a) {
+		line := padRight(buttonName(b.ID), 22) + actionLabel(d, p.keys, p.actions(a)[b.Index])
 		if i == p.cursor {
 			out = append(out, t.sel().Render(line))
 		} else {
@@ -424,8 +465,8 @@ func (p *buttonsPage) view(a *App, w, h int) string {
 	out = append(out, "")
 	switch p.mode {
 	case bmCategory:
-		out = append(out, t.bold().Render("Set "+buttonName(d.Buttons[p.cursor].ID)+" to"))
-		for i, c := range mouseCats {
+		out = append(out, t.bold().Render("Set "+buttonName(p.btns(a)[p.cursor].ID)+" to"))
+		for i, c := range p.cats() {
 			if i == p.cat {
 				out = append(out, t.sel().Render(" "+c+" "))
 			} else {
@@ -433,7 +474,7 @@ func (p *buttonsPage) view(a *App, w, h int) string {
 			}
 		}
 	case bmOption:
-		out = append(out, t.bold().Render(mouseCats[p.cat]))
+		out = append(out, t.bold().Render(p.cats()[p.cat]))
 		for i, o := range p.opts {
 			if i == p.opt {
 				out = append(out, t.sel().Render(" "+o.label+" "))

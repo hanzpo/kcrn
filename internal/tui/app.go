@@ -456,6 +456,9 @@ func (a *App) buildPages() {
 		if a.mouse.HasLight {
 			a.pages = append(a.pages, newMouseLightPage(a))
 		}
+		if a.mouse.Dock {
+			a.pages = append(a.pages, newDockKeysPage(a), newDockLightPage(a))
+		}
 	}
 	if a.tb != nil {
 		a.pages = append(a.pages, newTrackballPage(a), newTBButtonsPage(a))

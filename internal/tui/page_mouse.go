@@ -303,9 +303,17 @@ func newMousePage(a *App) page {
 	return p
 }
 
-type mouseLightPage struct{ f form }
+type mouseLightPage struct {
+	f    form
+	dock bool
+}
 
-func (p *mouseLightPage) name() string    { return "Lighting" }
+func (p *mouseLightPage) name() string {
+	if p.dock {
+		return "Dock lighting"
+	}
+	return "Lighting"
+}
 func (p *mouseLightPage) capturing() bool { return p.f.capturing() }
 func (p *mouseLightPage) help() string    { return "up down select   left right change   enter edit" }
 func (p *mouseLightPage) update(a *App, msg tea.Msg) tea.Cmd {
@@ -342,20 +350,39 @@ func lightModes(raw json.RawMessage) ([]string, []int) {
 
 func newMouseLightPage(a *App) page {
 	d := a.mouse
-	p := &mouseLightPage{}
-	l := &d.Light
+	return lightForm(&mouseLightPage{}, &d.Light, d.M.SetLight, d.LightDef)
+}
+
+func newDockLightPage(a *App) page {
+	d := a.mouse
+	p := lightForm(&mouseLightPage{dock: true}, &d.DockLED, func(l mouse.Light) error { return d.M.SetBridgeLight(0, l) }, nil)
+	if c := d.Charge; c != nil {
+		p.f.fields = append(p.f.fields, field{label: "Charging light", kind: fToggle, get: func() int { return b2i(*c != 0) },
+			set: func(int) error {
+				v := 1 - b2i(*c != 0)
+				if err := d.M.SetChargeIndicator(0, v); err != nil {
+					return err
+				}
+				*c = v
+				return nil
+			}})
+	}
+	return p
+}
+
+func lightForm(p *mouseLightPage, l *mouse.Light, apply func(mouse.Light) error, def json.RawMessage) *mouseLightPage {
 	set := func(fn func(x *mouse.Light, v int)) func(int) error {
 		return func(v int) error {
 			n := *l
 			fn(&n, v)
-			if err := d.M.SetLight(n); err != nil {
+			if err := apply(n); err != nil {
 				return err
 			}
 			*l = n
 			return nil
 		}
 	}
-	names, vals := lightModes(d.LightDef)
+	names, vals := lightModes(def)
 	p.f.fields = []field{
 		{label: "Effect", kind: fChoice, options: names, values: vals, get: func() int { return l.Mode }, set: set(func(x *mouse.Light, v int) { x.Mode = v })},
 		{label: "Brightness", kind: fInt, min: 0, max: 255, step: 8, get: func() int { return l.Brightness }, set: set(func(x *mouse.Light, v int) { x.Brightness = v })},
