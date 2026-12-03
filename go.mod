@@ -2,11 +2,15 @@ module github.com/hanzpo/kcrn
 
 go 1.27.4
 
-require github.com/sstallion/go-hid v0.15.0
+require (
+	charm.land/bubbletea/v2 v2.2.0
+	charm.land/lipgloss/v2 v2.1.1
+	github.com/google/gousb v1.1.3
+	github.com/sstallion/go-hid v0.15.0
+	go.bug.st/serial v1.8.0
+)
 
 require (
-	charm.land/bubbletea/v2 v2.2.0 // indirect
-	charm.land/lipgloss/v2 v2.1.1 // indirect
 	github.com/charmbracelet/colorprofile v0.4.3 // indirect
 	github.com/charmbracelet/ultraviolet v0.0.0-20261008173134-6b8d4baf91b4 // indirect
 	github.com/charmbracelet/x/ansi v0.12.0 // indirect
