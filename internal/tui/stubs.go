@@ -9,7 +9,6 @@ func (s stubPage) update(*App, tea.Msg) tea.Cmd { return nil }
 func (s stubPage) view(*App, int, int) string   { return s.n }
 func (s stubPage) help() string                 { return "" }
 func (s stubPage) capturing() bool              { return false }
-func newHEPage(*App) page                       { return stubPage{"Hall effect"} }
 func newKeySettingsPage(*App) page              { return stubPage{"Key settings"} }
 func newTestsPage(*App) page                    { return stubPage{"Tests"} }
 func newReceiverPage(*App) page                 { return stubPage{"Receiver"} }

@@ -37,6 +37,7 @@ type field struct {
 	action  func() tea.Cmd
 	hidden  func() bool
 	format  func(int) string
+	parse   func(string) (int, error)
 	swatch  func() lipgloss.Style
 }
 
@@ -132,11 +133,20 @@ func (f *form) update(msg tea.Msg) (tea.Cmd, error) {
 			if fl.kind == fText {
 				return nil, fl.setText(s)
 			}
-			n, err := strconv.Atoi(s)
+			var n int
+			var err error
+			if fl.parse != nil {
+				n, err = fl.parse(s)
+			} else {
+				n, err = strconv.Atoi(s)
+			}
 			if err != nil {
 				return nil, fmt.Errorf("%q is not a number", s)
 			}
 			if n < fl.min || n > fl.max {
+				if fl.format != nil {
+					return nil, fmt.Errorf("enter a value from %s to %s", fl.format(fl.min), fl.format(fl.max))
+				}
 				return nil, fmt.Errorf("enter a value from %d to %d", fl.min, fl.max)
 			}
 			return nil, fl.set(n)
@@ -199,7 +209,11 @@ func (f *form) update(msg tea.Msg) (tea.Cmd, error) {
 				return nil, fl.set(fl.choiceValue((fl.choiceIndex() + 1) % len(fl.options)))
 			}
 		case fInt:
-			f.editing, f.input = true, newInput(strconv.Itoa(fl.get()))
+			txt := strconv.Itoa(fl.get())
+			if fl.parse != nil && fl.format != nil {
+				txt = strings.Fields(fl.format(fl.get()))[0]
+			}
+			f.editing, f.input = true, newInput(txt)
 		case fText:
 			f.editing, f.input = true, newInput(fl.getText())
 		}
@@ -309,10 +323,14 @@ func (f *form) value(t theme, fl *field, active bool) string {
 		}
 		return t.text().Render(" " + box + " " + s)
 	case fAction:
-		if active {
-			return t.sel().Render(" Run ")
+		label := "Run"
+		if fl.getText != nil {
+			label = fl.getText()
 		}
-		return t.dim().Render(" Run ")
+		if active {
+			return t.sel().Render(" " + label + " ")
+		}
+		return t.dim().Render(" " + label + " ")
 	case fText:
 		s = fl.getText()
 		if s == "" {

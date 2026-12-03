@@ -144,3 +144,31 @@ func TestSettingsPage(t *testing.T) {
 		t.Fatalf("import %#x, status %s", a.kb.Keymap[0][0][0], a.status)
 	}
 }
+
+func TestHEPage(t *testing.T) {
+	a := demoApp(t, 140, 60)
+	for a.pages[a.cur].name() != "Hall effect" {
+		press(a, "tab")
+	}
+	dump(t, a, "he")
+	press(a, " ", "right", " ", "enter", "down", "right")
+	p := a.kb.Profile
+	if p.Keys[0][0].Mode != 2 || p.Keys[0][1].Mode != 2 || p.Keys[0][0].Actuation == 0 {
+		t.Fatalf("travel %+v %+v", p.Keys[0][0], p.Keys[0][1])
+	}
+	s := dump(t, a, "he-act")
+	if !strings.Contains(s, "RT") {
+		t.Fatal(s)
+	}
+	press(a, "esc", "]", "enter", "up")
+	for i := 0; i < 20 && a.pages[a.cur].(*hePage).f.current().label != "Save to selected key"; i++ {
+		press(a, "down")
+	}
+	press(a, "enter")
+	dump(t, a, "he-adv")
+	if a.kb.Profile.Keys[0][1].AdvMode != 3 {
+		t.Fatalf("adv %+v status %s", a.kb.Profile.Keys[0][1], a.status)
+	}
+	press(a, "esc", "]")
+	dump(t, a, "he-socd")
+}
