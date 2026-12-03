@@ -96,6 +96,7 @@ type Customize struct {
 type Options struct {
 	Definitions *definition.Client
 	LocalDef    string
+	Def         *definition.Definition
 	Wireless    bool
 	VPID        uint32
 	Progress    func(string)
@@ -130,7 +131,9 @@ func OpenKeyboard(info hidio.Info, conn *hidio.Conn, opts Options) (*Keyboard, e
 		}
 	}
 	var err error
-	if opts.LocalDef != "" {
+	if opts.Def != nil {
+		k.Def = opts.Def
+	} else if opts.LocalDef != "" {
 		k.Def, err = definition.LoadFile(opts.LocalDef)
 	} else if opts.Definitions != nil {
 		k.Def, err = opts.Definitions.Definition(k.VPID, k.Protocol, k.JSONVersion)
