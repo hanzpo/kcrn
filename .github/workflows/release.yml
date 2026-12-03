@@ -29,6 +29,7 @@ jobs:
         if: startsWith(matrix.os, 'windows')
         with:
           msystem: MINGW64
+          update: true
           path-type: inherit
           install: mingw-w64-x86_64-gcc mingw-w64-x86_64-libusb mingw-w64-x86_64-pkgconf zip
       - uses: actions/setup-go@v5
@@ -48,11 +49,11 @@ jobs:
               sudo apt-get update
               sudo apt-get install -y libusb-1.0-0-dev libudev-dev pkg-config
               cp "$(pkg-config --variable=libdir libusb-1.0)/libusb-1.0.a" static/
-              printf 'Name: libusb-1.0\nDescription: static\nVersion: 1\nLibs: -L%s -l:libusb-1.0.a -ludev -lpthread\nCflags: %s\n' "$PWD/static" "$(pkg-config --cflags libusb-1.0)" > static/libusb-1.0.pc
+              printf 'Name: libusb-1.0\nDescription: static\nVersion: 1\nLibs: -L%s -lusb-1.0 -ludev -lpthread\nCflags: %s\n' "$PWD/static" "$(pkg-config --cflags libusb-1.0)" > static/libusb-1.0.pc
               ;;
             windows-*)
               cp /mingw64/lib/libusb-1.0.a static/
-              printf 'Name: libusb-1.0\nDescription: static\nVersion: 1\nLibs: -L%s -l:libusb-1.0.a\nCflags: -I/mingw64/include/libusb-1.0\n' "$(cygpath -m "$PWD/static")" > static/libusb-1.0.pc
+              printf 'Name: libusb-1.0\nDescription: static\nVersion: 1\nLibs: -L%s -lusb-1.0\nCflags: -I/mingw64/include/libusb-1.0\n' "$(cygpath -m "$PWD/static")" > static/libusb-1.0.pc
               ;;
           esac
       - name: build
