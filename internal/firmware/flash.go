@@ -218,6 +218,7 @@ func (p *Plan) flashMCU(ctx context.Context, data []byte, prog Progress) error {
 		case BootNXP:
 			f, flash = FilterNXP, FlashNXP
 		}
+		f.Accept = bootloaderAccept(expected)
 		port, name, err := p.waitHID(ctx, f, prog)
 		if err != nil {
 			return err

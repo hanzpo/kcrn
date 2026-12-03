@@ -15,12 +15,10 @@ type USBControl interface {
 }
 
 const (
-	dfuDetach    = 0
 	dfuDnload    = 1
 	dfuUpload    = 2
 	dfuGetStatus = 3
 	dfuClrStatus = 4
-	dfuGetState  = 5
 	dfuAbort     = 6
 
 	reqOut = 0x21
@@ -31,8 +29,6 @@ const (
 )
 
 const (
-	stateAppIdle       = 0
-	stateAppDetach     = 1
 	stateIdle          = 2
 	stateDnloadSync    = 3
 	stateDnBusy        = 4
@@ -40,7 +36,6 @@ const (
 	stateManifestSync  = 6
 	stateManifest      = 7
 	stateManifestReset = 8
-	stateUploadIdle    = 9
 	stateError         = 10
 )
 
@@ -58,7 +53,6 @@ type DFUInfo struct {
 	Protocol     byte
 }
 
-func (i DFUInfo) CanDownload() bool           { return i.Attributes&1 != 0 }
 func (i DFUInfo) CanUpload() bool             { return i.Attributes&2 != 0 }
 func (i DFUInfo) ManifestationTolerant() bool { return i.Attributes&4 != 0 }
 func (i DFUInfo) DfuSe() bool                 { return i.Version == 0x011A && i.Protocol == 2 }

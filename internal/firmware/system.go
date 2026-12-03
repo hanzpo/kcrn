@@ -46,6 +46,7 @@ type HIDFilter struct {
 	UsagePage uint16
 	Usage     uint16
 	Name      *regexp.Regexp
+	Accept    func(product string) bool
 	Numbered  bool
 }
 
@@ -59,10 +60,22 @@ func (f HIDFilter) match(d *hid.DeviceInfo) bool {
 	if f.UsagePage != 0 && (d.UsagePage != f.UsagePage || d.Usage != f.Usage) {
 		return false
 	}
+	if f.Accept != nil && !f.Accept(d.ProductStr) {
+		return false
+	}
 	return f.Name == nil || f.Name.MatchString(d.ProductStr)
 }
 
-var bootName = regexp.MustCompile(`DFU|Bootloader|Boot ROM|XJ`)
+var bootName = regexp.MustCompile(`DFU|Bootloader|Boot ROM|XJ|USB COMPOSITE DEVICE`)
+
+func bootloaderAccept(expected string) func(string) bool {
+	return func(product string) bool {
+		if expected != "" {
+			return CheckBootloaderName(expected, product) == nil
+		}
+		return bootName.MatchString(product)
+	}
+}
 
 var (
 	FilterXJ       = HIDFilter{VIDs: []uint16{0x34B7}, Numbered: true}
