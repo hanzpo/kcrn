@@ -19,6 +19,8 @@ func main() {
 		err = runList(args[1:])
 	case "info":
 		err = runInfo(args[1:])
+	case "flash":
+		err = runFlash(args[1:])
 	case "probe":
 		err = runProbe(args[1:])
 	case "", "--demo", "demo", "--offline", "--def":
@@ -65,6 +67,14 @@ Usage:
   kcrn --def FILE      use a local definition file
   kcrn list            list connected devices
   kcrn info            show the first keyboard
+  kcrn flash           install the latest firmware
+    --list             show what can be updated and the versions on offer
+    --device N         device number from kcrn list
+    --target T         keyboard, module, receiver or mouse
+    --version V        install this version
+    --file FILE        install a firmware file
+    --manual           enter the bootloader by hand
+    --yes              do not ask first
   kcrn probe           print raw replies from each device
 `)
 }

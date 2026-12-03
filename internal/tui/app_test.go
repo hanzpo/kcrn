@@ -3,6 +3,8 @@ package tui
 import (
 	"os"
 
+	"github.com/hanzpo/kcrn/internal/definition"
+
 	"github.com/hanzpo/kcrn/internal/device"
 	"github.com/hanzpo/kcrn/internal/mouse"
 	"regexp"
@@ -232,4 +234,36 @@ func TestMousePages(t *testing.T) {
 		t.Fatal(s)
 	}
 	_ = st
+}
+
+func TestFirmwarePage(t *testing.T) {
+	a := demoApp(t, 120, 40)
+	a.opts.Demo = false
+	a.buildPages()
+	var fp *firmwarePage
+	for i, p := range a.pages {
+		if f, ok := p.(*firmwarePage); ok {
+			a.cur, fp = i, f
+		}
+	}
+	if fp == nil {
+		t.Fatal("no firmware page")
+	}
+	fp.update(a, fwListMsg{vpid: a.kb.VPID, list: []definition.Firmware{{Version: "9.9.9", Path: "x.bin", UpdateTime: "2026-01-02T00:00:00Z"}}})
+	a.render()
+	s := dump(t, a, "firmware")
+	if !strings.Contains(s, "Version 9.9.9, 2026-01-02") {
+		t.Fatal(s)
+	}
+	for fp.f.current().label != "Install firmware" {
+		press(a, "down")
+	}
+	press(a, "enter")
+	if s := dump(t, a, "firmware-confirm"); !strings.Contains(s, "Press y to confirm") {
+		t.Fatal(s)
+	}
+	press(a, "n")
+	if fp.confirm || fp.running {
+		t.Fatal("confirm not cancelled")
+	}
 }

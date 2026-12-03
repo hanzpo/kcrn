@@ -43,6 +43,7 @@ type App struct {
 	defs   *definition.Client
 
 	cands   []device.Candidate
+	cand    device.Candidate
 	candIdx int
 	scanErr error
 	loading string
@@ -120,64 +121,15 @@ func (a *App) connectDemo() tea.Msg {
 }
 
 func (a *App) connect(c device.Candidate) tea.Cmd {
+	a.cand = c
 	defs, defFile := a.defs, a.opts.DefFile
 	return func() tea.Msg {
-		if c.Kind == device.KindMouse || c.Kind == device.KindBridge {
-			mc, ok := device.FindMouse(c.VID, c.PID)
-			if !ok {
-				return connectedMsg{err: fmt.Errorf("%s has no mouse interface kcrn can use", c.Name)}
-			}
-			wm := 0
-			if c.Kind == device.KindBridge {
-				wm = 1
-			}
-			m, err := device.OpenMouseCandidate(mc, wm, c.VPID(), defs)
-			if err != nil {
-				return connectedMsg{err: err}
-			}
-			return connectedMsg{mouse: m}
-		}
-		if c.VIA == nil {
-			return connectedMsg{err: fmt.Errorf("%s has no configuration interface kcrn can use", c.Name)}
-		}
-		t, err := hidio.OpenPath(c.VIA.Path)
+		s, err := device.Connect(c, defs, defFile)
 		if err != nil {
-			return connectedMsg{err: openHint(err)}
-		}
-		conn := hidio.NewConn(t, 32)
-		if c.Kind == device.KindReceiver {
-			r, err := device.ProbeReceiver(conn)
-			if err != nil {
-				conn.Close()
-				return connectedMsg{err: err}
-			}
-			out := connectedMsg{recv: r, conn: conn}
-			if slot, ok := r.ConnectedKeyboard(); ok {
-				kbd, err := device.OpenKeyboard(*c.VIA, conn, device.Options{Definitions: defs, LocalDef: defFile, Wireless: true, VPID: slot.VPID()})
-				if err == nil {
-					out.kb = kbd
-				}
-			}
-			if slot, ok := r.ConnectedMouse(); ok {
-				if mc, ok := device.FindMouse(c.VID, c.PID); ok {
-					if m, err := device.OpenMouseCandidate(mc, 1, slot.VPID(), defs); err == nil {
-						out.mouse = m
-					}
-				}
-			}
-			return out
-		}
-		kbd, err := device.OpenKeyboard(*c.VIA, conn, device.Options{Definitions: defs, LocalDef: defFile})
-		if err != nil {
-			conn.Close()
 			return connectedMsg{err: err}
 		}
-		return connectedMsg{kb: kbd, conn: conn}
+		return connectedMsg{kb: s.KB, mouse: s.Mouse, recv: s.Recv, conn: s.Conn}
 	}
-}
-
-func openHint(err error) error {
-	return fmt.Errorf("could not open the device: %v. On Linux, install the udev rule from the README", err)
 }
 
 func (a *App) setStatus(text string, err error) {
@@ -250,6 +202,18 @@ func (a *App) quit() tea.Cmd {
 		a.mouse.Close()
 	}
 	return tea.Quit
+}
+
+func (a *App) disconnect() tea.Cmd {
+	if a.conn != nil {
+		a.conn.Close()
+	}
+	if a.mouse != nil {
+		a.mouse.Close()
+	}
+	a.kb, a.mouse, a.recv, a.conn, a.pages, a.cur = nil, nil, nil, nil, nil, 0
+	a.screen = scrPick
+	return tea.Tick(3*time.Second, func(time.Time) tea.Msg { return scan() })
 }
 
 func (a *App) updatePick(msg tea.Msg) tea.Cmd {
@@ -445,6 +409,8 @@ func (a *App) renderPick() string {
 	b.WriteString("\n")
 	if a.status != "" && a.statusErr {
 		b.WriteString(" " + t.errStyle().Render(a.status) + "\n\n")
+	} else if a.status != "" {
+		b.WriteString(" " + t.text().Render(a.status) + "\n\n")
 	}
 	b.WriteString(" " + t.dim().Render("enter connect   r rescan   q quit"))
 	return b.String()
@@ -477,6 +443,9 @@ func (a *App) buildPages() {
 	}
 	if a.recv != nil {
 		a.pages = append(a.pages, newReceiverPage(a))
+	}
+	if jobs := firmwareJobs(a); len(jobs) > 0 && !a.opts.Demo {
+		a.pages = append(a.pages, newFirmwarePage(a, jobs))
 	}
 	a.cur = 0
 }

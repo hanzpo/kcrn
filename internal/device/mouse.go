@@ -49,6 +49,7 @@ type Mouse struct {
 	PairKey  *mouse.PairKey
 	DPIMin   int
 	DPIMax   int
+	Path     string
 }
 
 func OpenMouse(t hidio.Transport, proto mouse.Protocol, workMode int, vpid uint32, defs *definition.Client) (*Mouse, error) {
@@ -177,5 +178,10 @@ func OpenMouseCandidate(c mouse.Candidate, workMode int, vpid uint32, defs *defi
 			proto = p
 		}
 	}
-	return OpenMouse(t, proto, workMode, vpid, defs)
+	m, err := OpenMouse(t, proto, workMode, vpid, defs)
+	if err != nil {
+		return nil, err
+	}
+	m.Path = c.Path
+	return m, nil
 }

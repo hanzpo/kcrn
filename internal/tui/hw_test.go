@@ -28,7 +28,11 @@ func TestHardware(t *testing.T) {
 		a.Update(msg)
 		for i, p := range a.pages {
 			a.cur = i
-			a.enterPage()
+			if cmd := a.enterPage(); cmd != nil && p.name() == "Firmware" {
+				if m := cmd(); m != nil {
+					a.Update(m)
+				}
+			}
 			a.render()
 			dump(t, a, fileName(c.Name+"-"+p.name()))
 		}
