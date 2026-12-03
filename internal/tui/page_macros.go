@@ -27,7 +27,7 @@ func (p *macrosPage) help() string {
 	case p.editing:
 		return "enter save   esc cancel   {KC_ENT} tap   {+KC_LSFT} hold   {-KC_LSFT} release   {100} wait ms"
 	}
-	return "up down select   enter edit   r record   backspace clear   + - repeat"
+	return "up down select   enter edit   r record   backspace clear"
 }
 
 func (p *macrosPage) keyName(a *App) func(uint8) string {

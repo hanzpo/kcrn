@@ -2,6 +2,9 @@ package tui
 
 import (
 	"os"
+
+	"github.com/hanzpo/kcrn/internal/device"
+	"github.com/hanzpo/kcrn/internal/mouse"
 	"regexp"
 	"strings"
 	"testing"
@@ -197,4 +200,36 @@ func TestTestsAndKeySettings(t *testing.T) {
 	if len(a.kb.Latches) != 1 || a.kb.Latches[0].Type != 2 || a.kb.Latches[0].Col != 1 {
 		t.Fatalf("latches %+v %s", a.kb.Latches, a.status)
 	}
+}
+
+func TestMousePages(t *testing.T) {
+	e, st := mouse.NewEmu8K()
+	m, err := device.OpenMouse(e, mouse.Proto8K, 1, 0x3434d060, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := New(Options{})
+	a.Update(tea.WindowSizeMsg{Width: 120, Height: 50})
+	a.Update(connectedMsg{mouse: m})
+	a.render()
+	t.Cleanup(func() { m.Close() })
+	s := dump(t, a, "mouse")
+	if !strings.Contains(s, "Polling rate") || !strings.Contains(s, "Level 1") {
+		t.Fatal(s)
+	}
+	for a.pages[a.cur].(*mousePage).f.current().label != "Level 1" {
+		press(a, "down")
+	}
+	before := m.Info.DPI.Values[0]
+	press(a, "right")
+	if m.Info.DPI.Values[0] == before {
+		t.Fatal("dpi unchanged")
+	}
+	press(a, "tab", "enter", "down", "enter")
+	press(a, "L", "C", "T", "L", "(", "K", "C", "_", "C", ")", "enter")
+	s = dump(t, a, "buttons")
+	if !strings.Contains(s, "Key Ctrl+C") {
+		t.Fatal(s)
+	}
+	_ = st
 }

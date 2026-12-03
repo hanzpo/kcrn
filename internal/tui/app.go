@@ -48,6 +48,7 @@ type App struct {
 	loading string
 
 	kb    *device.Keyboard
+	mouse *device.Mouse
 	recv  *device.Receiver
 	conn  *hidio.Conn
 	pages []page
@@ -74,10 +75,11 @@ type scanMsg struct {
 }
 
 type connectedMsg struct {
-	kb   *device.Keyboard
-	recv *device.Receiver
-	conn *hidio.Conn
-	err  error
+	kb    *device.Keyboard
+	mouse *device.Mouse
+	recv  *device.Receiver
+	conn  *hidio.Conn
+	err   error
 }
 
 type statusMsg struct {
@@ -120,8 +122,23 @@ func (a *App) connectDemo() tea.Msg {
 func (a *App) connect(c device.Candidate) tea.Cmd {
 	defs, defFile := a.defs, a.opts.DefFile
 	return func() tea.Msg {
+		if c.Kind == device.KindMouse || c.Kind == device.KindBridge {
+			mc, ok := device.FindMouse(c.VID, c.PID)
+			if !ok {
+				return connectedMsg{err: fmt.Errorf("%s has no mouse interface kcrn can use", c.Name)}
+			}
+			wm := 0
+			if c.Kind == device.KindBridge {
+				wm = 1
+			}
+			m, err := device.OpenMouseCandidate(mc, wm, c.VPID(), defs)
+			if err != nil {
+				return connectedMsg{err: err}
+			}
+			return connectedMsg{mouse: m}
+		}
 		if c.VIA == nil {
-			return connectedMsg{err: fmt.Errorf("%s has no configuration interface kcrn can use yet", c.Name)}
+			return connectedMsg{err: fmt.Errorf("%s has no configuration interface kcrn can use", c.Name)}
 		}
 		t, err := hidio.OpenPath(c.VIA.Path)
 		if err != nil {
@@ -134,13 +151,21 @@ func (a *App) connect(c device.Candidate) tea.Cmd {
 				conn.Close()
 				return connectedMsg{err: err}
 			}
+			out := connectedMsg{recv: r, conn: conn}
 			if slot, ok := r.ConnectedKeyboard(); ok {
 				kbd, err := device.OpenKeyboard(*c.VIA, conn, device.Options{Definitions: defs, LocalDef: defFile, Wireless: true, VPID: slot.VPID()})
 				if err == nil {
-					return connectedMsg{kb: kbd, recv: r, conn: conn}
+					out.kb = kbd
 				}
 			}
-			return connectedMsg{recv: r, conn: conn}
+			if slot, ok := r.ConnectedMouse(); ok {
+				if mc, ok := device.FindMouse(c.VID, c.PID); ok {
+					if m, err := device.OpenMouseCandidate(mc, 1, slot.VPID(), defs); err == nil {
+						out.mouse = m
+					}
+				}
+			}
+			return out
 		}
 		kbd, err := device.OpenKeyboard(*c.VIA, conn, device.Options{Definitions: defs, LocalDef: defFile})
 		if err != nil {
@@ -187,7 +212,7 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.setStatus("", msg.err)
 			return a, nil
 		}
-		a.kb, a.recv, a.conn = msg.kb, msg.recv, msg.conn
+		a.kb, a.mouse, a.recv, a.conn = msg.kb, msg.mouse, msg.recv, msg.conn
 		a.buildPages()
 		a.screen = scrMain
 		if a.kb != nil && len(a.kb.Warnings) > 0 {
@@ -220,6 +245,9 @@ func (a *App) quit() tea.Cmd {
 	a.quitting = true
 	if a.conn != nil {
 		a.conn.Close()
+	}
+	if a.mouse != nil {
+		a.mouse.Close()
 	}
 	return tea.Quit
 }
@@ -345,6 +373,15 @@ func (a *App) renderHeader() string {
 		if a.opts.Demo {
 			parts = append(parts, t.dim().Render("demo"))
 		}
+	} else if a.mouse != nil {
+		parts = append(parts, t.bold().Render(a.mouse.Name))
+		if a.mouse.Info.Firmware != "" {
+			parts = append(parts, t.dim().Render(a.mouse.Info.Firmware))
+		}
+		parts = append(parts, t.dim().Render(fmt.Sprintf("battery %d%%", a.mouse.Info.Power.Value)))
+		if a.recv != nil {
+			parts = append(parts, t.dim().Render("via receiver"))
+		}
 	} else if a.recv != nil {
 		parts = append(parts, t.bold().Render("Receiver"))
 		parts = append(parts, t.dim().Render(a.recv.Firmware))
@@ -431,6 +468,12 @@ func (a *App) buildPages() {
 		}
 		a.pages = append(a.pages, newSettingsPage(a))
 		a.pages = append(a.pages, newTestsPage(a))
+	}
+	if a.mouse != nil {
+		a.pages = append(a.pages, newMousePage(a), newButtonsPage(a))
+		if a.mouse.HasLight {
+			a.pages = append(a.pages, newMouseLightPage(a))
+		}
 	}
 	if a.recv != nil {
 		a.pages = append(a.pages, newReceiverPage(a))
