@@ -50,6 +50,7 @@ type App struct {
 
 	kb    *device.Keyboard
 	mouse *device.Mouse
+	tb    *device.Trackball
 	recv  *device.Receiver
 	conn  *hidio.Conn
 	pages []page
@@ -78,6 +79,7 @@ type scanMsg struct {
 type connectedMsg struct {
 	kb    *device.Keyboard
 	mouse *device.Mouse
+	tb    *device.Trackball
 	recv  *device.Receiver
 	conn  *hidio.Conn
 	err   error
@@ -128,7 +130,7 @@ func (a *App) connect(c device.Candidate) tea.Cmd {
 		if err != nil {
 			return connectedMsg{err: err}
 		}
-		return connectedMsg{kb: s.KB, mouse: s.Mouse, recv: s.Recv, conn: s.Conn}
+		return connectedMsg{kb: s.KB, mouse: s.Mouse, tb: s.TB, recv: s.Recv, conn: s.Conn}
 	}
 }
 
@@ -164,7 +166,7 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.setStatus("", msg.err)
 			return a, nil
 		}
-		a.kb, a.mouse, a.recv, a.conn = msg.kb, msg.mouse, msg.recv, msg.conn
+		a.kb, a.mouse, a.tb, a.recv, a.conn = msg.kb, msg.mouse, msg.tb, msg.recv, msg.conn
 		a.buildPages()
 		a.screen = scrMain
 		if a.kb != nil && len(a.kb.Warnings) > 0 {
@@ -201,6 +203,9 @@ func (a *App) quit() tea.Cmd {
 	if a.mouse != nil {
 		a.mouse.Close()
 	}
+	if a.tb != nil {
+		a.tb.Close()
+	}
 	return tea.Quit
 }
 
@@ -211,7 +216,10 @@ func (a *App) disconnect() tea.Cmd {
 	if a.mouse != nil {
 		a.mouse.Close()
 	}
-	a.kb, a.mouse, a.recv, a.conn, a.pages, a.cur = nil, nil, nil, nil, nil, 0
+	if a.tb != nil {
+		a.tb.Close()
+	}
+	a.kb, a.mouse, a.tb, a.recv, a.conn, a.pages, a.cur = nil, nil, nil, nil, nil, nil, 0
 	a.screen = scrPick
 	return tea.Tick(3*time.Second, func(time.Time) tea.Msg { return scan() })
 }
@@ -337,6 +345,8 @@ func (a *App) renderHeader() string {
 		if a.opts.Demo {
 			parts = append(parts, t.dim().Render("demo"))
 		}
+	} else if a.tb != nil {
+		parts = append(parts, t.bold().Render(a.tb.Name), t.dim().Render(a.tb.Firmware), t.dim().Render(fmt.Sprintf("battery %d%%", a.tb.Battery.Value)))
 	} else if a.mouse != nil {
 		parts = append(parts, t.bold().Render(a.mouse.Name))
 		if a.mouse.Info.Firmware != "" {
@@ -443,6 +453,9 @@ func (a *App) buildPages() {
 		if a.mouse.HasLight {
 			a.pages = append(a.pages, newMouseLightPage(a))
 		}
+	}
+	if a.tb != nil {
+		a.pages = append(a.pages, newTrackballPage(a), newTBButtonsPage(a))
 	}
 	if a.recv != nil {
 		a.pages = append(a.pages, newReceiverPage(a))

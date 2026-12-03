@@ -13,6 +13,7 @@ type Session struct {
 	Mouse *Mouse
 	Recv  *Receiver
 	Conn  *hidio.Conn
+	TB    *Trackball
 }
 
 func (s *Session) Close() {
@@ -21,6 +22,9 @@ func (s *Session) Close() {
 	}
 	if s.Mouse != nil {
 		s.Mouse.Close()
+	}
+	if s.TB != nil {
+		s.TB.Close()
 	}
 }
 
@@ -48,6 +52,16 @@ func Connect(c Candidate, defs *definition.Client, defFile string) (*Session, er
 	t, err := hidio.OpenPath(c.VIA.Path)
 	if err != nil {
 		return nil, openHint(err)
+	}
+	if c.Kind == KindKeyboard && defs != nil {
+		if p, err := defs.Product(c.VPID()); err == nil && p.CategoryType == definition.CategoryTrackball {
+			tb, err := OpenTrackball(t, c.VPID(), p.Name, defs)
+			if err != nil {
+				return nil, err
+			}
+			s.TB = tb
+			return s, nil
+		}
 	}
 	s.Conn = hidio.NewConn(t, 32)
 	if c.Kind == KindReceiver {
@@ -91,6 +105,9 @@ func (s *Session) FlashJobs(defs *definition.Client) []FlashJob {
 	}
 	if s.Recv != nil {
 		jobs = append(jobs, ReceiverFlashJob(s.Recv, s.Cand, defs))
+	}
+	if s.TB != nil {
+		jobs = append(jobs, s.TB.FlashJob(defs))
 	}
 	if s.Mouse != nil {
 		if j, ok := s.Mouse.FlashJob(defs); ok {

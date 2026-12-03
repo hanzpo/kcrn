@@ -319,3 +319,33 @@ func TestPointerPage(t *testing.T) {
 		t.Fatal(s)
 	}
 }
+
+func TestTrackballPages(t *testing.T) {
+	e, st := mouse.NewEmuTrackball()
+	tb, err := device.OpenTrackball(e, 0x34340111, "Test trackball", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := New(Options{})
+	a.Update(tea.WindowSizeMsg{Width: 120, Height: 60})
+	a.Update(connectedMsg{tb: tb})
+	t.Cleanup(func() { tb.Close() })
+	a.render()
+	s := dump(t, a, "trackball")
+	if !strings.Contains(s, "Orientation") || !strings.Contains(s, "90%") || !strings.Contains(s, "1.0.4") {
+		t.Fatal(s)
+	}
+	f := &a.pages[a.cur].(*formPage).f
+	for f.current().label != "Orientation" {
+		press(a, "down")
+	}
+	press(a, "right")
+	if tb.Ori != 90 || st.Values[mouse.TBGetOri][0] != 2 {
+		t.Fatalf("orientation %d %v", tb.Ori, st.Values[mouse.TBGetOri])
+	}
+	press(a, "tab")
+	s = dump(t, a, "trackball-buttons")
+	if !strings.Contains(s, "Left button") || !strings.Contains(s, "Combo") {
+		t.Fatal(s)
+	}
+}

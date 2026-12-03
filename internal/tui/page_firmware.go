@@ -48,7 +48,7 @@ type firmwarePage struct {
 }
 
 func firmwareJobs(a *App) []device.FlashJob {
-	s := device.Session{Cand: a.cand, KB: a.kb, Mouse: a.mouse, Recv: a.recv}
+	s := device.Session{Cand: a.cand, KB: a.kb, Mouse: a.mouse, Recv: a.recv, TB: a.tb}
 	return s.FlashJobs(a.defs)
 }
 

@@ -61,3 +61,8 @@ func (d *Mouse) FlashJob(defs *definition.Client) (FlashJob, bool) {
 		Before: func() { d.Close() },
 		Open:   func() (firmware.Port, error) { return firmware.OpenHIDPort(path, false) }}, true
 }
+
+func (d *Trackball) FlashJob(defs *definition.Client) FlashJob {
+	return FlashJob{Label: "Trackball", Current: d.Firmware, VPID: d.VPID, Download: true,
+		Plan: firmware.Plan{Target: firmware.TargetBridge, Bootloader: firmware.BootKLD, Client: defs, VID: uint16(d.VPID >> 16), PID: uint16(d.VPID)}}
+}
