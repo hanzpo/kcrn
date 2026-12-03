@@ -379,6 +379,11 @@ func (k *Keyboard) LoadSettings() {
 	if !k.HasKeychron {
 		return
 	}
+	if k.Def != nil && k.Def.HasFeature("DIP") {
+		if v, err := k.KB.DIPFunction(); err == nil {
+			k.DIP = &v
+		}
+	}
 	misc := func(bit int) bool { return !k.HasMisc || k.Misc.Mask&byte(bit) != 0 }
 	if k.Features.Debounce || (k.HasMisc && misc(kb.MiscDebounce)) {
 		if d, err := k.KB.Debounce(); err == nil {

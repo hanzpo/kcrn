@@ -74,7 +74,7 @@ func newSettingsPage(a *App) page {
 			}
 		}
 	}
-	if k.Debounce != nil || k.Sleep != nil || k.PollRate != nil || k.NKRO != nil || k.Performance != nil || k.Language != nil {
+	if k.Debounce != nil || k.Sleep != nil || k.PollRate != nil || k.NKRO != nil || k.Performance != nil || k.Language != nil || k.DIP != nil {
 		f.fields = append(f.fields, field{label: "Keyboard", kind: fHeader})
 	}
 	if d := k.Debounce; d != nil {
@@ -150,7 +150,7 @@ func newSettingsPage(a *App) page {
 			}})
 	}
 	if pf := k.Performance; pf != nil {
-		f.fields = append(f.fields, field{label: "Power mode", kind: fChoice, options: []string{"Default", "Performance", "Battery saver"},
+		f.fields = append(f.fields, field{label: "Power mode", kind: fChoice, options: []string{"Battery saver", "Normal", "High performance"},
 			get: func() int { return pf.Mode },
 			set: func(v int) error {
 				np := *pf
@@ -159,6 +159,17 @@ func newSettingsPage(a *App) page {
 					return err
 				}
 				*pf = np
+				return nil
+			}})
+	}
+	if d := k.DIP; d != nil {
+		f.fields = append(f.fields, field{label: "DIP switch controls", kind: fChoice, options: []string{"Polling rate", "Profile"}, values: []int{1, 2},
+			get: func() int { return *d },
+			set: func(v int) error {
+				if err := k.KB.SetDIPFunction(v); err != nil {
+					return err
+				}
+				*d = v
 				return nil
 			}})
 	}

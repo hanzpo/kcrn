@@ -427,3 +427,40 @@ func TestScreenPage(t *testing.T) {
 		t.Fatalf("frame header %x", v)
 	}
 }
+
+func TestMouseExtras(t *testing.T) {
+	e, st := mouse.NewEmu8K()
+	st.Base = append(append([]byte{}, mouse.DemoM6Base...), 0, 1<<3|2, 0, 0, 4|32, 1)
+	st.Base[1] = 6
+	enc := mouse.EncodeHE([]mouse.HE{{Index: 0, TriggerMode: 2, ScalePoint: [2]int{30, 20}}, {Index: 2, TriggerMode: 2, ScalePoint: [2]int{30, 20}}})
+	st.HE = append([]byte{0x65}, enc[1:]...)
+	m, err := device.OpenMouse(e, mouse.Proto8K, 0, 0x3434d049, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { m.Close() })
+	if len(m.HE) != 2 || m.Motor == nil || m.Guard == nil || m.DynDPI == nil {
+		t.Fatalf("he %d motor %v guard %v dyn %v", len(m.HE), m.Motor, m.Guard, m.DynDPI)
+	}
+	a := New(Options{})
+	a.Update(tea.WindowSizeMsg{Width: 120, Height: 80})
+	a.Update(connectedMsg{mouse: m})
+	s := dump(t, a, "mouse-extras")
+	for _, want := range []string{"Click trigger", "Trigger point", "Click feel", "Scroll guard", "Dynamic DPI"} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("missing %q\n%s", want, s)
+		}
+	}
+	f := &a.pages[a.cur].(*mousePage).f
+	for f.current().label != "Trigger point" {
+		press(a, "down")
+	}
+	press(a, "right")
+	if m.HE[0].ScalePoint[0] != 35 || m.HE[1].ScalePoint[1] != 25 {
+		t.Fatalf("trigger %+v", m.HE)
+	}
+	got := mouse.ParseHE(st.HE)
+	if got[1].ScalePoint[0] != 35 {
+		t.Fatalf("device trigger %+v", got)
+	}
+}

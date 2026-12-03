@@ -50,6 +50,12 @@ type Mouse struct {
 	DPIMin   int
 	DPIMax   int
 	Path     string
+	HE       []mouse.HE
+	Motor    *mouse.Motor
+	Guard    *mouse.ScrollGuard
+	DynDPI   *mouse.DynamicDPI
+	Travel   []int
+	RT       []int
 }
 
 func OpenMouse(t hidio.Transport, proto mouse.Protocol, workMode int, vpid uint32, defs *definition.Client) (*Mouse, error) {
@@ -108,6 +114,27 @@ func OpenMouse(t hidio.Transport, proto mouse.Protocol, workMode int, vpid uint3
 			d.HasLight, d.Light, d.LightDef = true, l, def.Light
 		}
 	}
+	if info.Features.TriggerSense != "" {
+		if hs, err := m.HE(); err == nil && len(hs) > 0 {
+			d.HE = hs
+		}
+	}
+	if info.Features.Motor {
+		if mo, err := m.Motor(); err == nil {
+			d.Motor = &mo
+		}
+	}
+	if info.Features.ScrollGuard {
+		if g, err := m.ScrollGuard(info.Profile); err == nil {
+			d.Guard = &g
+		}
+	}
+	if info.Features.DynamicDPI {
+		if dd, err := m.DynamicDPI(info.Profile); err == nil {
+			d.DynDPI = &dd
+		}
+	}
+	d.Travel, d.RT = levels(10, 65, 12), levels(0, 55, 12)
 	if info.Features.PairKey || def.Sys.PairKeyModify {
 		if pk, err := m.PairKey(); err == nil {
 			d.PairKey = &pk
@@ -184,4 +211,13 @@ func OpenMouseCandidate(c mouse.Candidate, workMode int, vpid uint32, defs *defi
 	}
 	m.Path = c.Path
 	return m, nil
+}
+
+func levels(lo, hi, n int) []int {
+	step := (hi - lo) / (n - 1)
+	var out []int
+	for i := 0; i < n-1; i++ {
+		out = append(out, lo+step*i)
+	}
+	return append(out, hi)
 }

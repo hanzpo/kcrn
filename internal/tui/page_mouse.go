@@ -231,6 +231,66 @@ func newMousePage(a *App) page {
 				return nil
 			}})
 	}
+	if len(d.HE) > 0 {
+		addTrigger(a, f)
+	}
+	if mo := d.Motor; mo != nil && len(mo.Level) > 0 {
+		n := max(mo.LevelCount, 2)
+		f.fields = append(f.fields, field{label: "Click feel", kind: fHeader})
+		for b, lbl := range []string{"Left button", "Right button"} {
+			b := b
+			f.fields = append(f.fields, field{label: lbl, kind: fInt, min: 0, max: n - 1, get: func() int { return mo.Level[b][0] },
+				set: func(v int) error {
+					nm := *mo
+					nm.Level[b] = [2]int{v, v}
+					if err := m.SetMotor(nm); err != nil {
+						return err
+					}
+					*mo = nm
+					return nil
+				}})
+		}
+	}
+	if g := d.Guard; g != nil {
+		setG := func(fn func(x *mouse.ScrollGuard)) error {
+			ng := *g
+			fn(&ng)
+			ng.Profile = in.Profile
+			if err := m.SetScrollGuard(ng); err != nil {
+				return err
+			}
+			*g = ng
+			return nil
+		}
+		f.fields = append(f.fields, field{label: "Scroll guard", kind: fHeader},
+			field{label: "Block clicks while scrolling", kind: fToggle, get: func() int { return b2i(g.On) }, set: func(int) error { return setG(func(x *mouse.ScrollGuard) { x.On = !x.On }) }},
+			field{label: "Block for", kind: fInt, min: 10, max: 2000, step: 10, unit: " ms", hidden: func() bool { return !g.On }, get: func() int { return g.Time },
+				set: func(v int) error { return setG(func(x *mouse.ScrollGuard) { x.Time = v }) }})
+	}
+	if dd := d.DynDPI; dd != nil {
+		setD := func(fn func(x *mouse.DynamicDPI)) error {
+			nd := *dd
+			nd.Points = append([]mouse.DynamicDPIPoint{}, dd.Points...)
+			fn(&nd)
+			nd.Profile = in.Profile
+			if err := m.SetDynamicDPI(nd); err != nil {
+				return err
+			}
+			*dd = nd
+			return nil
+		}
+		f.fields = append(f.fields, field{label: "Dynamic DPI", kind: fHeader},
+			field{label: "Speed up DPI with fast moves", kind: fToggle, get: func() int { return b2i(dd.Enabled) }, set: func(int) error { return setD(func(x *mouse.DynamicDPI) { x.Enabled = !x.Enabled }) }})
+		for i := range dd.Points {
+			i := i
+			off := func() bool { return !dd.Enabled }
+			f.fields = append(f.fields,
+				field{label: fmt.Sprintf("Point %d speed", i+1), kind: fInt, min: 0, max: 65535, step: 10, hidden: off, get: func() int { return dd.Points[i].Speed },
+					set: func(v int) error { return setD(func(x *mouse.DynamicDPI) { x.Mode = 0; x.Points[i].Speed = v }) }},
+				field{label: fmt.Sprintf("Point %d gain", i+1), kind: fInt, min: 0, max: 255, hidden: off, get: func() int { return dd.Points[i].Gain },
+					set: func(v int) error { return setD(func(x *mouse.DynamicDPI) { x.Mode = 0; x.Points[i].Gain = v }) }})
+		}
+	}
 	f.fields = append(f.fields, field{label: "Reset", kind: fHeader},
 		field{label: "Reset mouse to defaults", kind: fAction, action: func() tea.Cmd {
 			err := m.Reset(mouse.Reset{All: true})
@@ -332,4 +392,81 @@ func buttonName(id string) string {
 		return s
 	}
 	return strings.ToUpper(s[:1]) + s[1:]
+}
+
+func nearest(vals []int, v int) int {
+	best := 0
+	for i, x := range vals {
+		if absInt(x-v) < absInt(vals[best]-v) {
+			best = i
+		}
+	}
+	return best
+}
+
+func addTrigger(a *App, f *form) {
+	d := a.mouse
+	m := d.M
+	save := func(fn func(h *mouse.HE)) error {
+		hs := append([]mouse.HE{}, d.HE...)
+		for i := range hs {
+			fn(&hs[i])
+		}
+		if err := m.SetHE(hs); err != nil {
+			return err
+		}
+		d.HE = hs
+		return nil
+	}
+	h0 := func() *mouse.HE { return &d.HE[0] }
+	var modes []string
+	var vals []int
+	switch d.Info.Features.TriggerSense {
+	case "LIGHT":
+		modes, vals = []string{"Optical"}, []int{1}
+	case "MAGNETIC":
+		modes, vals = []string{"Magnetic"}, []int{2}
+	default:
+		modes, vals = []string{"Optical", "Magnetic"}, []int{1, 2}
+	}
+	var travel, rt []string
+	for i := range d.Travel {
+		travel = append(travel, fmt.Sprintf("Level %d", i+1))
+	}
+	for i := range d.RT {
+		rt = append(rt, fmt.Sprintf("Level %d", i))
+	}
+	magnetic := func() bool { return h0().TriggerMode == 2 }
+	f.fields = append(f.fields, field{label: "Click trigger", kind: fHeader},
+		field{label: "Sensor", kind: fChoice, options: modes, values: vals, get: func() int { return h0().TriggerMode },
+			set: func(v int) error { return save(func(h *mouse.HE) { h.TriggerMode = v }) }},
+		field{label: "Trigger point", kind: fChoice, options: travel, hidden: func() bool { return !magnetic() },
+			get: func() int { return nearest(d.Travel, h0().ScalePoint[0]) },
+			set: func(v int) error {
+				return save(func(h *mouse.HE) {
+					h.ScalePoint[0] = d.Travel[v]
+					h.ScalePoint[1] = max(5, d.Travel[v]-10)
+				})
+			}},
+		field{label: "Rapid trigger", kind: fToggle, hidden: func() bool { return !magnetic() }, get: func() int { return b2i(h0().RT != 0) },
+			set: func(int) error {
+				on := h0().RT == 0
+				return save(func(h *mouse.HE) {
+					h.RT = b2i(on)
+					if on && h.RTValue[0] == 0 {
+						h.RTValue = [2]int{d.RT[len(d.RT)/2], d.RT[len(d.RT)/2]}
+					}
+				})
+			}},
+		field{label: "Rapid trigger level", kind: fChoice, options: rt, hidden: func() bool { return !magnetic() || h0().RT == 0 },
+			get: func() int { return nearest(d.RT, h0().RTValue[0]) },
+			set: func(v int) error { return save(func(h *mouse.HE) { h.RTValue = [2]int{d.RT[v], d.RT[v]} }) }},
+	)
+}
+
+func absInt(v int) int {
+	if v < 0 {
+		return -v
+	}
+	return v
 }
