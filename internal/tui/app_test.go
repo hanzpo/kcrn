@@ -1,7 +1,15 @@
 package tui
 
 import (
+	"fmt"
+	"image"
+	"image/color"
+	"image/gif"
 	"os"
+	"path/filepath"
+
+	"github.com/hanzpo/kcrn/internal/emu"
+	"github.com/hanzpo/kcrn/internal/hidio"
 
 	"github.com/hanzpo/kcrn/internal/definition"
 
@@ -347,5 +355,75 @@ func TestTrackballPages(t *testing.T) {
 	s = dump(t, a, "trackball-buttons")
 	if !strings.Contains(s, "Left button") || !strings.Contains(s, "Combo") {
 		t.Fatal(s)
+	}
+}
+
+func TestScreenPage(t *testing.T) {
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, "screen"), 0o755)
+	for i := 0; i < 5; i++ {
+		os.WriteFile(filepath.Join(dir, "screen", fmt.Sprintf("ui_l1_icon_p%d.bin", i)), []byte{byte(i), 1, 2, 3}, 0o644)
+	}
+	defs := &definition.Client{CacheDir: dir, Offline: true}
+	def, err := definition.Parse(emu.DemoDefinition)
+	if err != nil {
+		t.Fatal(err)
+	}
+	def.Feature = append(def.Feature, "SCREEN")
+	k := emu.NewDemo()
+	k.EnableScreen()
+	conn := hidio.NewConn(k, 64)
+	kbd, err := device.OpenKeyboard(hidio.Info{VID: k.VID, PID: k.PID, Product: "Screen test"}, conn, device.Options{Def: def, Definitions: defs})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := New(Options{})
+	a.Update(tea.WindowSizeMsg{Width: 120, Height: 50})
+	a.Update(connectedMsg{kb: kbd, conn: conn})
+	t.Cleanup(func() { conn.Close() })
+	var sp *screenPage
+	for i, p := range a.pages {
+		if x, ok := p.(*screenPage); ok {
+			a.cur, sp = i, x
+		}
+	}
+	if sp == nil {
+		t.Fatal("no screen page")
+	}
+	if m := sp.readTime(a)(); m != nil {
+		a.Update(m)
+	}
+	if s := dump(t, a, "screen"); !strings.Contains(s, "2026-01-02 03:04") {
+		t.Fatal(s)
+	}
+	g := &gif.GIF{}
+	for i := 0; i < 3; i++ {
+		img := image.NewPaletted(image.Rect(0, 0, 300, 200), color.Palette{color.Black, color.White})
+		img.SetColorIndex(i, i, 1)
+		g.Image, g.Delay = append(g.Image, img), append(g.Delay, 10)
+	}
+	path := filepath.Join(dir, "anim.gif")
+	f, _ := os.Create(path)
+	gif.EncodeAll(f, g)
+	f.Close()
+	sp.path = path
+	cmd := sp.upload(a)
+	for cmd != nil {
+		m := cmd()
+		_, cmd = a.Update(m)
+		if _, done := m.(scrDoneMsg); done {
+			break
+		}
+	}
+	if a.statusErr {
+		t.Fatal(a.status)
+	}
+	s := k.Screen
+	if s.Formats != 1 || s.Count != 3 || len(s.Files) != 8 || s.BadSums != 0 {
+		t.Fatalf("formats %d count %d files %d bad %d", s.Formats, s.Count, len(s.Files), s.BadSums)
+	}
+	hdr := s.Files["user2.bin"]
+	if v := uint32(hdr[0]) | uint32(hdr[1])<<8 | uint32(hdr[2])<<16 | uint32(hdr[3])<<24; v>>10&0x7FF != 240 || v>>21 != 160 {
+		t.Fatalf("frame header %x", v)
 	}
 }

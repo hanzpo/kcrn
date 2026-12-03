@@ -445,6 +445,9 @@ func (a *App) buildPages() {
 		if k.Pointer {
 			a.pages = append(a.pages, newPointerPage(a))
 		}
+		if k.HasScreen() {
+			a.pages = append(a.pages, newScreenPage(a))
+		}
 		a.pages = append(a.pages, newSettingsPage(a))
 		a.pages = append(a.pages, newTestsPage(a))
 	}

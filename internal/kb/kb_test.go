@@ -1,6 +1,8 @@
 package kb
 
 import (
+	"image"
+	"image/color"
 	"testing"
 
 	"github.com/hanzpo/kcrn/internal/emu"
@@ -231,5 +233,56 @@ func TestUnsupported(t *testing.T) {
 	k.Unsupported[0xA0] = true
 	if _, _, err := c.KeychronVersion(); err != hidio.ErrUnsupported {
 		t.Fatalf("got %v", err)
+	}
+}
+
+func TestScreen(t *testing.T) {
+	k := emu.NewKeyboard(6, 16, 4)
+	k.EnableScreen()
+	c := New(hidio.NewConn(k, 64))
+	t.Cleanup(func() { c.Conn.Close() })
+	data := make([]byte, 300)
+	for i := range data {
+		data[i] = byte(i * 7)
+	}
+	if err := c.ScreenFormat(); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.ScreenSetCount(1); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.ScreenWriteFile("user1.bin", data, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := k.Screen.Files["user1.bin"]; string(got) != string(data) || k.Screen.BadSums != 0 || k.Screen.Count != 1 {
+		t.Fatalf("file %d bytes, bad sums %d", len(got), k.Screen.BadSums)
+	}
+	tm, err := c.ScreenTime()
+	if err != nil || tm.Year() != 2026 || tm.Minute() != 4 {
+		t.Fatalf("time %v %v", tm, err)
+	}
+	if err := c.SetScreenFontColor(255, 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.SetScreenWallpaper(3); err != nil {
+		t.Fatal(err)
+	}
+	c.ProtocolVersion()
+	if k.Screen.Font != [2]byte{0xF8, 0} || k.Screen.Wallpaper != 3 {
+		t.Fatalf("font %v wallpaper %d", k.Screen.Font, k.Screen.Wallpaper)
+	}
+}
+
+func TestLVGL(t *testing.T) {
+	img := image.NewRGBA(image.Rect(0, 0, 3, 2))
+	img.Set(0, 0, color.RGBA{255, 255, 255, 255})
+	img.Set(1, 0, color.RGBA{255, 0, 0, 255})
+	b := LVGLImage(img)
+	hdr := uint32(b[0]) | uint32(b[1])<<8 | uint32(b[2])<<16 | uint32(b[3])<<24
+	if hdr&0x1F != 4 || hdr>>10&0x7FF != 3 || hdr>>21 != 2 || len(b) != 4+12 {
+		t.Fatalf("header %x len %d", hdr, len(b))
+	}
+	if b[4] != 0xFF || b[5] != 0xFF || b[6] != 0xF8 || b[7] != 0 {
+		t.Fatalf("pixels % x", b[4:8])
 	}
 }

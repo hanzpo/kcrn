@@ -82,6 +82,11 @@ func (c *Client) download(url string) ([]byte, error) {
 
 func (c *Client) Download(url string) ([]byte, error) { return c.download(url) }
 
+func (c *Client) ScreenIcon(i int) ([]byte, error) {
+	name := fmt.Sprintf("ui_l1_icon_p%d.bin", i)
+	return c.get("https://launcher.keychron.com/assets/screen-keyboard/"+name, "screen/"+name)
+}
+
 type Product struct {
 	Name              string
 	VID, PID          string

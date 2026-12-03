@@ -50,6 +50,7 @@ type Keyboard struct {
 	HE             *HEState
 	Unsupported    map[byte]bool
 	Nape           *NapeState
+	Screen         *ScreenState
 	Silent         bool
 
 	out    chan []byte
@@ -121,7 +122,7 @@ func (k *Keyboard) Write(report []byte) error {
 	if k.closed {
 		return errClosed
 	}
-	req := make([]byte, 32)
+	req := make([]byte, max(32, len(report)-1))
 	copy(req, report[1:])
 	k.Log = append(k.Log, req)
 	if k.Silent {
@@ -251,6 +252,11 @@ func (k *Keyboard) handle(req []byte) []byte {
 			return unhandled()
 		}
 		return k.he(r)
+	case 0xAC:
+		if k.Screen == nil {
+			return unhandled()
+		}
+		return k.screen(r)
 	default:
 		return unhandled()
 	}
