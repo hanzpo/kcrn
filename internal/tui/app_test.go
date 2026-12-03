@@ -103,3 +103,44 @@ func TestLightingPage(t *testing.T) {
 	press(a, "]")
 	dump(t, a, "indicators")
 }
+
+func TestMacrosPage(t *testing.T) {
+	a := demoApp(t, 120, 40)
+	press(a, "tab", "tab", "enter")
+	for _, r := range "hi{KC_ENT}{250}" {
+		press(a, string(r))
+	}
+	press(a, "enter")
+	s := dump(t, a, "macros")
+	if len(a.kb.Macros[0]) != 3 || !strings.Contains(s, "hi{KC_ENT}{250}") {
+		t.Fatalf("%+v\n%s", a.kb.Macros[0], s)
+	}
+	press(a, "down", "r", "o", "k", "enter", "esc")
+	if got := len(a.kb.Macros[1]); got != 2 {
+		t.Fatalf("recorded %+v", a.kb.Macros[1])
+	}
+}
+
+func TestSettingsPage(t *testing.T) {
+	a := demoApp(t, 120, 50)
+	for a.pages[a.cur].name() != "Settings" {
+		press(a, "tab")
+	}
+	s := dump(t, a, "settings")
+	if !strings.Contains(s, "Debounce mode") || !strings.Contains(s, "Sleep after") || !strings.Contains(s, "1000 Hz") {
+		t.Fatal(s)
+	}
+	press(a, "down", "right")
+	if a.kb.Debounce.TimeMS != 6 {
+		t.Fatalf("debounce %+v", a.kb.Debounce)
+	}
+	dir := t.TempDir()
+	sp := a.pages[a.cur].(*settingsPage)
+	sp.path = dir + "/k.json"
+	sp.export(a)
+	a.kb.SetKey(0, 0, 0, 0x29)
+	sp.load(a)
+	if a.kb.Keymap[0][0][0] != 4 {
+		t.Fatalf("import %#x, status %s", a.kb.Keymap[0][0][0], a.status)
+	}
+}

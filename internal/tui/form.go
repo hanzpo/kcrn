@@ -64,7 +64,7 @@ func selectable(fl field) bool { return fl.kind != fHeader && fl.kind != fInfo }
 func (f *form) current() *field {
 	vis := f.visible()
 	for _, i := range vis {
-		if i == f.cursor {
+		if i == f.cursor && selectable(f.fields[i]) {
 			return &f.fields[i]
 		}
 	}
@@ -78,6 +78,7 @@ func (f *form) current() *field {
 }
 
 func (f *form) moveCursor(d int) {
+	f.current()
 	vis := f.visible()
 	pos := -1
 	for p, i := range vis {
@@ -281,7 +282,7 @@ func (f *form) value(t theme, fl *field, active bool) string {
 			s = strconv.Itoa(v) + fl.unit
 		}
 		bar := ""
-		if fl.max > fl.min && fl.max-fl.min <= 100000 {
+		if fl.max > fl.min && fl.max-fl.min <= 1000 {
 			n := 20
 			fill := (v - fl.min) * n / (fl.max - fl.min)
 			bar = "  " + lipgloss.NewStyle().Foreground(t.accent).Render(strings.Repeat("━", fill)) + lipgloss.NewStyle().Foreground(t.faint).Render(strings.Repeat("━", n-fill))

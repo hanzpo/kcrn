@@ -296,3 +296,22 @@ func (c *Client) KeycodeGroups(lang, os string) ([]KeycodeGroup, error) {
 	}
 	return out, nil
 }
+
+type KeymapLanguage struct {
+	Code string `json:"layout"`
+	Name string `json:"layout_name"`
+}
+
+func (c *Client) KeymapLanguages() ([]KeymapLanguage, error) {
+	data, err := c.get(LauncherAPI+"v2/layouts", "layouts/languages.json")
+	if err != nil {
+		return nil, err
+	}
+	var r struct {
+		Data []KeymapLanguage `json:"data"`
+	}
+	if err := json.Unmarshal(data, &r); err != nil {
+		return nil, fmt.Errorf("languages: %w", err)
+	}
+	return r.Data, nil
+}

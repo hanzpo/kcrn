@@ -23,6 +23,8 @@ type Keyboard struct {
 	Product  *definition.Product
 	Keycodes *keycode.Table
 	Groups   []definition.KeycodeGroup
+	Langs    []definition.KeymapLanguage
+	defs     *definition.Client
 	Wireless bool
 
 	Protocol    int
@@ -150,13 +152,7 @@ func OpenKeyboard(info hidio.Info, conn *hidio.Conn, opts Options) (*Keyboard, e
 	}
 
 	k.Keycodes = keycode.ForProtocol(k.Protocol).WithCustom(k.Def.CustomNames())
-	if opts.Definitions != nil {
-		osName := "win"
-		if runtime.GOOS == "darwin" {
-			osName = "mac"
-		}
-		k.Groups, _ = opts.Definitions.KeycodeGroups("us", osName)
-	}
+	k.defs = opts.Definitions
 
 	opts.progress("Reading layers")
 	if k.Layers, err = k.KB.LayerCount(); err != nil {
@@ -189,6 +185,7 @@ func OpenKeyboard(info hidio.Info, conn *hidio.Conn, opts Options) (*Keyboard, e
 	k.LoadLighting()
 	opts.progress("Reading settings")
 	k.LoadSettings()
+	k.LoadKeycodeGroups()
 	if k.Def.HasFeature("HE") {
 		opts.progress("Reading Hall effect settings")
 		if err := k.LoadHE(); err != nil {
@@ -462,27 +459,41 @@ func (k *Keyboard) LoadPointer() error {
 	return nil
 }
 
+func (k *Keyboard) optionBits(i int) int {
+	n := len(k.Def.Layout.Labels[i].Options)
+	bits := 1
+	for n > 2 && (1<<bits) < n {
+		bits++
+	}
+	return bits
+}
+
+func (k *Keyboard) optionShift(i int) int {
+	shift := 0
+	for j := i + 1; j < len(k.Def.Layout.Labels); j++ {
+		shift += k.optionBits(j)
+	}
+	return shift
+}
+
+func (k *Keyboard) LayoutOption(i int) int {
+	return int(k.LayoutOptions>>k.optionShift(i)) & (1<<k.optionBits(i) - 1)
+}
+
+func (k *Keyboard) SetLayoutOption(i, v int) error {
+	mask := uint32(1<<k.optionBits(i)-1) << k.optionShift(i)
+	nv := k.LayoutOptions&^mask | uint32(v)<<k.optionShift(i)&mask
+	if err := k.KB.SetLayoutOptions(nv); err != nil {
+		return err
+	}
+	k.LayoutOptions = nv
+	return nil
+}
+
 func (k *Keyboard) VisibleKeys() []definition.Key {
 	opts := map[int]int{}
-	n := len(k.Def.Layout.Labels)
-	for i := 0; i < n; i++ {
-		bits := 1
-		if l := len(k.Def.Layout.Labels[i].Options); l > 2 {
-			for (1 << bits) < l {
-				bits++
-			}
-		}
-		shift := 0
-		for j := i + 1; j < n; j++ {
-			b := 1
-			if l := len(k.Def.Layout.Labels[j].Options); l > 2 {
-				for (1 << b) < l {
-					b++
-				}
-			}
-			shift += b
-		}
-		opts[i] = int(k.LayoutOptions>>shift) & (1<<bits - 1)
+	for i := range k.Def.Layout.Labels {
+		opts[i] = k.LayoutOption(i)
 	}
 	disabled := k.Def.DisabledKeys()
 	var out []definition.Key
@@ -525,6 +536,37 @@ func (k *Keyboard) Label(v uint16) (short, long string) {
 		}
 	}
 	return ShortName(name), name
+}
+
+func (k *Keyboard) LoadKeycodeGroups() {
+	if k.defs == nil {
+		return
+	}
+	if k.Langs == nil {
+		k.Langs, _ = k.defs.KeymapLanguages()
+	}
+	osName := "win"
+	if runtime.GOOS == "darwin" {
+		osName = "mac"
+	}
+	code := "us"
+	if k.Language != nil && *k.Language >= 1 && *k.Language <= len(k.Langs) {
+		code = k.Langs[*k.Language-1].Code
+	}
+	if g, err := k.defs.KeycodeGroups(code, osName); err == nil {
+		k.Groups = g
+	} else if code != "us" {
+		k.Groups, _ = k.defs.KeycodeGroups("us", osName)
+	}
+}
+
+func (k *Keyboard) SetLanguage(v int) error {
+	if err := k.KB.SetLanguage(v); err != nil {
+		return err
+	}
+	k.Language = &v
+	k.LoadKeycodeGroups()
+	return nil
 }
 
 func (k *Keyboard) Close() error { return k.Conn.Close() }
