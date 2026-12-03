@@ -206,7 +206,12 @@ func MatchCmd(req, resp []byte) bool {
 		return false
 	}
 	switch req[0] {
-	case 0xA7, 0xA8, 0xA9, 0xAB, 0xAC:
+	case 0xA7:
+		if req[1] == 0x20 {
+			return resp[1] == req[1] && resp[2] == req[2]
+		}
+		return resp[1] == req[1]
+	case 0xA8, 0xA9, 0xAB, 0xAC:
 		return resp[1] == req[1]
 	}
 	return true
