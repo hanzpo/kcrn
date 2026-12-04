@@ -68,6 +68,13 @@ func (c *Client) FirmwareVersion() (string, error) {
 	return cString(r[1:]), nil
 }
 
+func FirmwareFromRelease(r uint16) string {
+	if r>>12 != 0 {
+		return fmt.Sprintf("v%x%x.%x.%x", r>>12, r>>8&0xf, r>>4&0xf, r&0xf)
+	}
+	return fmt.Sprintf("v%x.%x.%x", r>>8&0xf, r>>4&0xf, r&0xf)
+}
+
 func ShortFirmware(s string) string {
 	if i := strings.IndexByte(s, ' '); i >= 0 {
 		s = s[:i]

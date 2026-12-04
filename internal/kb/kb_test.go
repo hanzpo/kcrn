@@ -286,3 +286,11 @@ func TestLVGL(t *testing.T) {
 		t.Fatalf("pixels % x", b[4:8])
 	}
 }
+
+func TestFirmwareFromRelease(t *testing.T) {
+	for r, want := range map[uint16]string{0x0107: "v1.0.7", 0x0121: "v1.2.1", 0x1234: "v12.3.4", 0x0200: "v2.0.0"} {
+		if got := FirmwareFromRelease(r); got != want {
+			t.Errorf("%#04x: got %s, want %s", r, got, want)
+		}
+	}
+}

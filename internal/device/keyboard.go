@@ -170,6 +170,9 @@ func OpenKeyboard(info hidio.Info, conn *hidio.Conn, opts Options) (*Keyboard, e
 			k.Misc, k.HasMisc = m, true
 		}
 	}
+	if k.Firmware == "" && !opts.Wireless && info.Release != 0 {
+		k.Firmware = kb.FirmwareFromRelease(info.Release)
+	}
 	if len(k.Def.Layout.Labels) > 0 {
 		k.LayoutOptions, _ = k.KB.LayoutOptions()
 	}
