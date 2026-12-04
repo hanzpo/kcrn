@@ -71,6 +71,7 @@ Usage:
   kcrn --def FILE      use a local definition file
   kcrn list            list connected devices
   kcrn info            show the first keyboard
+    --device N         show this device instead
   kcrn flash           install the latest firmware
     --list             show what can be updated and the versions on offer
     --device N         device number from kcrn list

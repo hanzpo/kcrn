@@ -37,19 +37,9 @@ func runFlash(args []string) error {
 	if err != nil {
 		return err
 	}
-	if len(cs) == 0 {
-		return fmt.Errorf("no Keychron devices found")
-	}
-	var c device.Candidate
-	switch {
-	case *devN > 0 && *devN <= len(cs):
-		c = cs[*devN-1]
-	case *devN > 0:
-		return fmt.Errorf("no device %d, run kcrn list", *devN)
-	case len(cs) == 1:
-		c = cs[0]
-	default:
-		return fmt.Errorf("%d devices found, choose one with --device N (see kcrn list)", len(cs))
+	c, err := pickDevice(cs, *devN, nil)
+	if err != nil {
+		return err
 	}
 	defs := definition.NewClient()
 	s, err := device.Connect(c, defs, "")
@@ -63,11 +53,7 @@ func runFlash(args []string) error {
 	}
 	if *list {
 		for _, j := range jobs {
-			cur := j.Current
-			if cur == "" {
-				cur = "unknown"
-			}
-			fmt.Printf("%s (installed %s)\n", j.Label, cur)
+			fmt.Printf("%s (installed %s)\n", j.Label, orUnknown(j.Current))
 			if !j.Download {
 				fmt.Println("  install from a file with --file")
 				continue
@@ -132,10 +118,7 @@ func runFlash(args []string) error {
 		}
 		plan.Firmware, what = &pick, "version "+pick.Version
 	}
-	cur := job.Current
-	if cur == "" {
-		cur = "unknown"
-	}
+	cur := orUnknown(job.Current)
 	fmt.Printf("%s: %s, installed %s, installing %s\n", c.Name, strings.ToLower(job.Label), cur, what)
 	if !*yes {
 		fmt.Print("Do not unplug the device until this is done. Continue? [y/N] ")

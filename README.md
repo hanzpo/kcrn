@@ -27,7 +27,7 @@ kcrn --demo          open it with an emulated keyboard
 kcrn --offline       use only cached definitions
 kcrn --def FILE      use a local definition file
 kcrn list            list connected devices
-kcrn info            show the first keyboard
+kcrn info            show the first keyboard, or --device N
 kcrn flash           install the latest firmware
 kcrn probe           print raw replies from each device
 ```
